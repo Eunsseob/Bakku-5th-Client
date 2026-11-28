@@ -1,4 +1,4 @@
-import { Button, Icon, TextField, TopNavigation } from '@/shared/components';
+import { Button, Icon, TextField, Toast, TopNavigation } from '@/shared/components';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { MapPinIcon } from 'phosphor-react-native/src/icons/MapPin';
 import { useRef, useState, type ComponentRef } from 'react';
@@ -30,6 +30,8 @@ type ExchangePlaceProps = {
   onLocationChange: (location: string, regionName: string, point: MapPoint) => void;
   onDetailChange: (detail: string) => void;
   submitting: boolean;
+  uploadingPhotos: boolean;
+  toast: string | null;
   onBack: () => void;
   onQuit: () => void;
   onSubmit: () => void;
@@ -143,14 +145,21 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
         </View>
       </ScrollView>
       <View className="shrink-0 bg-white px-4 pt-3" style={{ paddingBottom: 8 + insets.bottom }}>
+        {props.toast && (
+          <View pointerEvents="none" className="-mx-2 mb-2">
+            <Toast title={props.toast} className="min-h-11 !bg-[#2E303D]" />
+          </View>
+        )}
         <Button
           hierarchy="primary"
           disabled={props.submitting}
-          accessibilityState={{ busy: props.submitting }}
+          accessibilityState={{ busy: props.submitting, disabled: props.submitting }}
           onPress={submit}
           className={`!h-[52px] self-stretch !rounded-xl ${props.submitting ? '' : '!bg-[#9C43FF]'}`}
         >
-          {props.editing
+          {props.uploadingPhotos
+            ? '사진 올리는 중...'
+            : props.editing
             ? props.submitting
               ? '저장 중…'
               : '저장'

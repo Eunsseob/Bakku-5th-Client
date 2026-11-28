@@ -1,4 +1,7 @@
-import { Button, Chip, Icon, TextField, Thumbnail, TopNavigation } from '@/shared/components';
+import { semantic } from '@/design-tokens';
+import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
+import { Button, Chip, Icon, TextField, Thumbnail, Toast, TopNavigation } from '@/shared/components';
+import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { useRef, useState, type ComponentProps, type ComponentRef } from 'react';
@@ -12,7 +15,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
 import PhotoSelection from './PhotoSelection';
 import { postCategories, type PostCategoryLabel } from '../api/createPost';
 
@@ -43,6 +45,7 @@ type ExchangeGoodsProps = {
 export default function ExchangeGoods(props: ExchangeGoodsProps) {
   const insets = useSafeAreaInsets();
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+  const [toast, setToast] = useToastMessage();
   const [submitted, setSubmitted] = useState(false);
   const [titleTouched, setTitleTouched] = useState(false);
   const titleRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -117,61 +120,30 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
               accessibilityRole="button"
               accessibilityLabel={`사진 선택, ${props.photos.length}/5장`}
               onPress={() => {
-                setPhotoPickerOpen(true);
+                if (props.photos.length >= 5) setToast('이미지는 최대 5장까지 첨부할 수 있어요.');
+                else setPhotoPickerOpen(true);
               }}
               style={{
-                width: 66,
+                width: 64,
                 height: 64,
                 flexShrink: 0,
-                padding: 0,
+                alignItems: 'center',
+                justifyContent: 'center',
                 borderWidth: 1,
-                borderColor: submitted && photoError ? '#EC0042' : '#D1D5DC',
+                borderColor: submitted && photoError ? '#EC0042' : '#00144831',
                 borderRadius: 12,
                 backgroundColor: '#FFFFFF',
               }}
             >
-              <View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  left: 20,
-                  top: 11,
-                  width: 24,
-                  height: 24,
-                  flexShrink: 0,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                  <Path
-                    d="M14.5 4H9.5a1 1 0 0 0-1 1 2 2 0 0 1-2 2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-1.5a2 2 0 0 1-2-2 1 1 0 0 0-1-1Z"
-                    stroke="#99A1AF"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <Circle cx={12} cy={13} r={3} stroke="#99A1AF" strokeWidth={2} />
-                </Svg>
+              <View pointerEvents="none" className="items-center">
+                <Icon icon={CameraIcon} size="xl" weight="fill" color={semantic.object.subtle} />
+                <Text
+                  className="text-center font-sans text-[11px] leading-4 tracking-[-0.11px] text-[#000A3161]"
+                  style={{ includeFontPadding: false }}
+                >
+                  <Text className="text-[#9C43FF]">{props.photos.length}</Text>/5
+                </Text>
               </View>
-              <Text
-                style={{
-                  position: 'absolute',
-                  left: 24,
-                  top: 36,
-                  includeFontPadding: false,
-                  fontSize: 10,
-                  lineHeight: 14,
-                  textAlign: 'center',
-                  width: 16,
-                  height: 14,
-                  letterSpacing: -0.1,
-                  color: '#99A1AF',
-                }}
-                className="font-sans"
-              >
-                {props.photos.length}/5
-              </Text>
             </Pressable>
             {props.photos.map((uri, index) => (
               <View key={uri} style={{ width: 64, height: 64, flexShrink: 0 }}>
@@ -180,21 +152,31 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
                   cachePolicy={props.editing ? 'none' : undefined}
                   size={64}
                   cornerStyle="curved"
-                  className="!rounded-xl !border-[#D1D5DC]"
-                  accessibilityLabel={`굿즈 사진 ${index + 1}`}
+                  className="!rounded-xl !border-[#000A4715]"
+                  accessibilityLabel={index === 0 ? '대표 사진' : `굿즈 사진 ${index + 1}`}
                 />
+                {index === 0 && (
+                  <View className="absolute inset-x-0 bottom-0 h-4 items-center justify-center rounded-b-xl bg-[#000419AA]">
+                    <Text
+                      className="text-center font-sans text-[10px] leading-[14px] tracking-[-0.1px] text-[#F2F4F6]"
+                      style={{ includeFontPadding: false }}
+                    >
+                      대표 사진
+                    </Text>
+                  </View>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`사진 ${index + 1} 삭제`}
                   hitSlop={6}
                   style={{
                     position: 'absolute',
-                    left: 53,
+                    right: -5,
                     top: -5,
                     width: 16,
                     height: 16,
                     borderRadius: 8,
-                    backgroundColor: '#364153',
+                    backgroundColor: '#2E303D',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
@@ -321,6 +303,15 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
         </View>
       </ScrollView>
       <View className="shrink-0 bg-white px-4 pt-3" style={{ paddingBottom: 8 + insets.bottom }}>
+        {toast && (
+          <View
+            pointerEvents="none"
+            className="-mx-2"
+            style={{ marginBottom: Math.max(8, 114 - (8 + insets.bottom + 52 + 12)) }}
+          >
+            <Toast title={toast} className="min-h-11 !bg-[#2E303D]" />
+          </View>
+        )}
         <Button
           hierarchy="primary"
           onPress={next}
@@ -334,6 +325,7 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
         photos={props.photos}
         onClose={() => setPhotoPickerOpen(false)}
         onPhotosChange={props.onPhotosChange}
+        onPhotoError={() => setToast('올릴 수 없는 사진이에요')}
       />
     </KeyboardAvoidingView>
   );

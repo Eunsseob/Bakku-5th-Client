@@ -32,6 +32,8 @@ const maxPhotoEdge = 1600;
 const maxPhotoBytes = 10_000_000;
 const maxUploadBytes = 49_000_000;
 
+export class PostImageValidationError extends Error {}
+
 async function requestPostApi<T>(config: AxiosRequestConfig, requestBody: unknown) {
   const { method, url } = config;
   const startedAt = Date.now();
@@ -96,7 +98,9 @@ export async function uploadPostImages(photos: string[], purpose: 'POST' | 'EXCH
   try {
     for (const [index, uri] of photos.entries()) {
       const photo = await compressPhoto(uri).catch(() => {
-        throw new Error(`${index + 1}번째 사진을 압축하지 못했어요. 사진을 다시 선택해 주세요.`);
+        throw new PostImageValidationError(
+          `${index + 1}번째 사진을 압축하지 못했어요. 사진을 다시 선택해 주세요.`,
+        );
       });
       temporaryUris.push(photo.uri);
       const name = `photo-${index + 1}.jpg`;
@@ -110,11 +114,12 @@ export async function uploadPostImages(photos: string[], purpose: 'POST' | 'EXCH
         size = file.size;
         form.append('files', file, name);
       }
-      if (size <= 0) throw new Error(`${index + 1}번째 사진을 읽을 수 없어요.`);
-      if (size > maxPhotoBytes) throw new Error(`${index + 1}번째 사진이 10MB를 초과했어요.`);
+      if (size <= 0) throw new PostImageValidationError(`${index + 1}번째 사진을 읽을 수 없어요.`);
+      if (size > maxPhotoBytes)
+        throw new PostImageValidationError(`${index + 1}번째 사진이 10MB를 초과했어요.`);
       totalBytes += size;
       if (totalBytes > maxUploadBytes)
-        throw new Error('사진 전체 용량이 너무 커요. 장수를 줄여 주세요.');
+        throw new PostImageValidationError('사진 전체 용량이 너무 커요. 장수를 줄여 주세요.');
     }
 
     const { data } = await requestPostApi<ApiResponse<{ uploads: { key: string }[] }>>(

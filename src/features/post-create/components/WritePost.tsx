@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { uuid } from 'expo';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -13,8 +14,10 @@ import {
 } from '@/features/home/api/postDetail';
 import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/api/useAuthStore';
+import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
 import {
   createPost,
+  PostImageValidationError,
   postCategories,
   postSubmitError,
   updatePost,
@@ -32,8 +35,10 @@ import type { MapPoint } from '@/features/home/components/MapCanvas';
 
 export default function WritePost({
   originalPost: initialPost,
+  onDiscardDraft,
 }: {
   originalPost?: PostDetailResponse;
+  onDiscardDraft?: () => void;
 }) {
   const [originalPost] = useState(initialPost);
   const editing = !!originalPost;
@@ -72,12 +77,13 @@ export default function WritePost({
       ? { latitude: originalPost.place.lat, longitude: originalPost.place.lng }
       : undefined,
   );
-  const [exchangeMode, setExchangeMode] = useState<boolean | null>(null);
-  const onsite = exchangeMode === true;
+  const [onsite, setOnsite] = useState(true);
   const totalSteps = !editing && onsite ? 4 : 3;
   const [minutes, setMinutes] = useState(0);
   const [description, setDescription] = useState(originalPost?.description ?? '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  const [toast, setToast] = useToastMessage();
   const submitting = useRef(false);
   const uploadedImages = useRef<{ sessionId: number; photos: string; keys: string[] } | null>(null);
   const publishAttempt = useRef<{ body: string; key: string } | null>(null);
@@ -94,9 +100,7 @@ export default function WritePost({
     !!regionName &&
     !!locationPoint &&
     (memo.length === 0 || memo.length >= 2) &&
-    (editing ||
-      (exchangeMode !== null &&
-        (!onsite || (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440))));
+    (editing || !onsite || (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440));
   const returnToDetail = (id: number) => {
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: '/post/[id]', params: { id: String(id) } });
@@ -107,6 +111,7 @@ export default function WritePost({
       returnToDetail(originalPost.id);
       return;
     }
+    onDiscardDraft?.();
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -130,7 +135,22 @@ export default function WritePost({
         uploadedImages.current?.photos !== photoFingerprint ||
         uploadedImages.current.sessionId !== sessionId
       ) {
-        const keys = newPhotos.length ? await uploadPostImages(newPhotos) : [];
+        let keys: string[] = [];
+        if (newPhotos.length) {
+          setIsUploadingPhotos(true);
+          try {
+            keys = await uploadPostImages(newPhotos);
+          } catch (error) {
+            const status = isAxiosError(error) ? error.response?.status : undefined;
+            if (error instanceof PostImageValidationError || status === 413 || status === 415) {
+              setToast('올릴 수 없는 사진이에요');
+              return;
+            }
+            throw error;
+          } finally {
+            setIsUploadingPhotos(false);
+          }
+        }
         uploadedImages.current = { sessionId, photos: photoFingerprint, keys };
       }
       if (useAuthStore.getState().sessionId !== sessionId)
@@ -263,8 +283,8 @@ export default function WritePost({
           step={step}
           minutes={minutes}
           onDurationSelect={setMinutes}
-          onsite={exchangeMode}
-          onSelect={setExchangeMode}
+          onsite={onsite}
+          onSelect={setOnsite}
           onQuit={quit}
           onBack={() => (step === 2 ? setStep(1) : quit())}
           onNext={() => setStep(step === 1 && onsite ? 2 : 3)}
@@ -341,6 +361,8 @@ export default function WritePost({
         }}
         onDetailChange={setLocationDetail}
         submitting={isSubmitting}
+        uploadingPhotos={isUploadingPhotos}
+        toast={toast}
         onQuit={quit}
         onBack={() => {
           if (!submitting.current) setStep(4);
