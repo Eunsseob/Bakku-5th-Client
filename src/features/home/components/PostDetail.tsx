@@ -45,6 +45,7 @@ import {
 } from '../api/postDetail';
 import { homePostsKey, type HomePostsPage } from '../api/homePosts';
 import { useExchangeStore } from '../store/useExchangeStore';
+import { timeAgo } from '../utils/timeAgo';
 import MapCanvas from './MapCanvas';
 import PostPhotoViewer from './PostPhotoViewer';
 
@@ -182,11 +183,13 @@ export default function PostDetail() {
         cacheKey: `post-photo:${sessionId}:${queryInstance}:${source.uri}`,
       }));
   }, [images, accessToken, sessionId, queryInstance]);
+  const createdAt = detail.data?.createdAt;
+  const refreshAgeEverySecond = createdAt !== undefined && now - Date.parse(createdAt) < 60_000;
   useEffect(() => {
-    if (!detail.data?.nowExchangeEndsAt) return;
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    if (!createdAt) return;
+    const timer = setInterval(() => setNow(Date.now()), refreshAgeEverySecond ? 1000 : 15_000);
     return () => clearInterval(timer);
-  }, [detail.data?.nowExchangeEndsAt]);
+  }, [createdAt, refreshAgeEverySecond]);
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(main)/home');
@@ -328,7 +331,7 @@ export default function PostDetail() {
       resetDelete();
     }
   };
-  const elapsed = Math.floor((now - Date.parse(response.createdAt)) / 60_000);
+  const age = timeAgo(response.createdAt, now);
   const remaining = Math.ceil((Date.parse(response.nowExchangeEndsAt ?? '') - now) / 60_000);
   const post = {
     ...response,
@@ -341,7 +344,6 @@ export default function PostDetail() {
     location: response.place.name,
     locationDetail: response.place.memo,
     locationPoint: { latitude: response.place.lat, longitude: response.place.lng },
-    minutes: Math.max(0, elapsed || 0),
     remaining: Math.max(0, remaining || 0),
   };
   const requestCount = post.requestCount;
@@ -523,7 +525,7 @@ export default function PostDetail() {
               includeFontPadding: false,
             }}
           >
-            {post.location} · {post.minutes}분 전
+            {post.location}{age ? ` · ${age}` : ''}
           </Text>
           <View
             style={{

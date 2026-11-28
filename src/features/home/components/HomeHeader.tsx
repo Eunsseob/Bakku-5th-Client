@@ -1,12 +1,14 @@
 import { Chip, TopNavigation } from '@/shared/components';
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { MagnifyingGlassIcon } from 'phosphor-react-native/src/icons/MagnifyingGlass';
+import type { ComponentRef, Ref } from 'react';
 import { ScrollView, View } from 'react-native';
 
 const exchangeModes = ['지금 교환', '일반 교환'] as const;
 export type ExchangeMode = (typeof exchangeModes)[number];
 
 type Props = {
+  filterScrollRef: Ref<ComponentRef<typeof ScrollView>>;
   location: string;
   category: string;
   categories: string[];
@@ -54,6 +56,7 @@ export default function HomeHeader(props: Props) {
         ]}
       />
       <ScrollView
+        ref={props.filterScrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 8 }}

@@ -5,20 +5,7 @@ import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThree
 import { Pressable, Text, View } from 'react-native';
 import type { HomePost } from '../api/homePosts';
 import { postImageSource } from '../api/postDetail';
-
-const secondsPerDay = 86_400;
-
-function timeAgo(createdAt: string, now: number) {
-  const seconds = Math.max(0, Math.floor((now - Date.parse(createdAt)) / 1000));
-  if (!Number.isFinite(seconds)) return null;
-  if (seconds < 60) return `${seconds}초 전`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}분 전`;
-  if (seconds < secondsPerDay) return `${Math.floor(seconds / 3600)}시간 전`;
-  const days = Math.floor(seconds / secondsPerDay);
-  if (days < 7) return `${days}일 전`;
-  if (days < 30) return `${Math.floor(days / 7)}주 전`;
-  return `${Math.floor(days / 30)}달 전`;
-}
+import { timeAgo } from '../utils/timeAgo';
 
 export default function ExchangePostCard({
   post,

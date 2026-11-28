@@ -1,10 +1,11 @@
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import { BottomSheet, Chip, EmptyState, Fab, ListItem, TopNavigation } from '@/shared/components';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { AxiosError, isAxiosError } from 'axios';
 import { router, useFocusEffect } from 'expo-router';
 import type { IconProps } from 'phosphor-react-native';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -78,6 +79,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [searchFilter, setSearchFilter] = useState<(typeof searchFilters)[number]['label']>('전체');
   const [mode, setMode] = useState<ExchangeMode | null>(null);
+  const filterScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const publishedPostId = useExchangeStore((state) => state.publishedPostId);
   const dismissPublishedToast = useExchangeStore((state) => state.dismissPublishedToast);
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -146,7 +148,8 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
     visiblePosts.length === 0;
   const homeHasNoResults =
     !searchVisible && posts.isSuccess && !posts.hasNextPage && visiblePosts.length === 0;
-  const centerEmptyState = searchHasNoResults || homeHasNoResults;
+  const homeLoadFailed = !searchVisible && canFetch && posts.isError && visiblePosts.length === 0;
+  const centerEmptyState = searchHasNoResults || homeHasNoResults || homeLoadFailed;
   const loadMore = () => {
     if (canFetch && posts.hasNextPage && !posts.isFetching)
       void posts.fetchNextPage({ cancelRefetch: false });
@@ -155,6 +158,58 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
     if (!canFetch) return;
     void posts.refetch({ cancelRefetch: posts.isFetchingNextPage });
   };
+  const openWrite = () => router.push('/(main)/(post-create)/write');
+  const resetFilters = () => {
+    setCategory('전체');
+    setMode(null);
+  };
+
+  let homeEmptyContent;
+  if (homeLoadFailed) {
+    const connectionFailed = isAxiosError(posts.error) && posts.error.code === AxiosError.ERR_NETWORK;
+    homeEmptyContent = {
+      title: connectionFailed ? '인터넷에 연결할 수 없어요.' : '게시글을 불러오지 못했어요.',
+      description: connectionFailed
+        ? 'Wi-Fi 또는 모바일 데이터 연결 상태를 확인한 후 다시 시도해 주세요.'
+        : '잠시 후 다시 시도해 주세요.',
+      action: {
+        label: '다시 시도',
+        onPress: posts.isFetchNextPageError ? loadMore : refreshPosts,
+      },
+    };
+  } else if (homeHasNoResults) {
+    if (mode) {
+      homeEmptyContent = {
+        title: `${mode} 중인 게시글이 없어요.`,
+        description: '먼저 올려볼까요?',
+        action: { label: '글쓰기', onPress: openWrite },
+      };
+    } else if (category !== '전체') {
+      homeEmptyContent = {
+        title: '조건에 맞는 게시글이 없어요',
+        description: '다른 조건의 게시글을 찾아보세요.',
+        action: {
+          label: '전체 보기',
+          onPress: () => {
+            resetFilters();
+            filterScrollRef.current?.scrollTo({ x: 0, animated: true });
+          },
+        },
+      };
+    } else if (location === '전체') {
+      homeEmptyContent = {
+        title: '아직 등록된 게시글이 없어요.',
+        description: '게시글을 작성해 교환할 사람을 찾아보세요.',
+        action: { label: '첫 게시글 올리기', onPress: openWrite },
+      };
+    } else {
+      homeEmptyContent = {
+        title: '이 지역에 등록된 게시글이 없어요.',
+        description: '다른 지역에서 교환할 사람을 찾아보세요.',
+        action: { label: '모든 지역에서 보기', onPress: () => setLocation('전체') },
+      };
+    }
+  }
 
   return (
     <View
@@ -182,19 +237,23 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
         />
       ) : (
         <HomeHeader
+          filterScrollRef={filterScrollRef}
           location={location}
           category={category}
           categories={categoryLabels}
           mode={mode}
           onRegionPress={() => setRegionSheetVisible(true)}
-          onModeChange={setMode}
-          onResetFilters={() => {
+          onModeChange={(nextMode) => {
+            setMode(nextMode);
             setCategory('전체');
-            setMode(null);
           }}
+          onResetFilters={resetFilters}
           onSearchPress={() => router.push('/search')}
           onNotificationsPress={() => Alert.alert('알림', '새로운 알림이 없어요.')}
-          onCategoryChange={setCategory}
+          onCategoryChange={(nextCategory) => {
+            setCategory(nextCategory);
+            setMode(null);
+          }}
         />
       )}
       {searchVisible && keywordLength >= 2 && (
@@ -272,9 +331,11 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
               justifyContent: centerEmptyState ? 'center' : undefined,
               paddingHorizontal: 16,
               paddingTop: centerEmptyState ? 0 : 8,
-              paddingBottom: searchVisible
-                ? insets.bottom + 16
-                : writeButtonBottom + writeButtonSize + 16,
+              paddingBottom: homeEmptyContent
+                ? 0
+                : searchVisible
+                  ? insets.bottom + 16
+                  : writeButtonBottom + writeButtonSize + 16,
             }}
             ListEmptyComponent={
               invalidKeyword ? (
@@ -283,6 +344,8 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
                 </Text>
               ) : waitingForKeyword || posts.isLoading ? (
                 <ActivityIndicator className="py-12" />
+              ) : homeEmptyContent ? (
+                <EmptyState className="!px-0" icon={EmptyFeedIcon} {...homeEmptyContent} />
               ) : posts.isError && !posts.data ? (
                 <Pressable accessibilityRole="button" onPress={() => void posts.refetch()}>
                   <Text style={font} className="py-12 text-center text-[14px] text-[#737380]">
@@ -296,20 +359,6 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
                 >
                   일치하는 게시글이 없어요.
                 </Text>
-              ) : homeHasNoResults ? (
-                <EmptyState
-                  className="!px-0"
-                  icon={EmptyFeedIcon}
-                  title="이 지역에 등록된 게시글이 없어요."
-                  description="다른 지역에서 교환할 사람을 찾아보세요."
-                  action={{
-                    label: '모든 지역에서 보기',
-                    onPress: () => {
-                      if (location === '전체') refreshPosts();
-                      else setLocation('전체');
-                    },
-                  }}
-                />
               ) : (
                 <Text style={font} className="py-12 text-center text-[14px] text-[#737380]">
                   {posts.hasNextPage
@@ -323,7 +372,9 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
             ListFooterComponent={
               !canFetch ? undefined : posts.isFetchingNextPage ? (
                 <ActivityIndicator className="py-4" />
-              ) : posts.hasNextPage && (!visiblePosts.length || posts.isFetchNextPageError) ? (
+              ) : !homeLoadFailed &&
+                posts.hasNextPage &&
+                (!visiblePosts.length || posts.isFetchNextPageError) ? (
                 <Pressable accessibilityRole="button" onPress={loadMore}>
                   <Text style={font} className="py-4 text-center text-[14px] text-[#737380]">
                     {posts.isFetchNextPageError ? '다음 목록 다시 불러오기' : '다음 목록 보기'}
@@ -336,7 +387,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
             <View className="absolute right-4" style={{ bottom: writeButtonBottom }}>
               <Fab
                 accessibilityLabel="교환 글쓰기"
-                onPress={() => router.push('/(main)/(post-create)/write')}
+                onPress={openWrite}
               />
             </View>
           )}
