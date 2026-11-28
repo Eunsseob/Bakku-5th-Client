@@ -5,6 +5,7 @@ import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThree
 import { Pressable, Text, View } from 'react-native';
 import type { HomePost } from '../api/homePosts';
 import { postImageSource } from '../api/postDetail';
+import { exchangeExpiryWarningMs } from '../utils/exchangeExpiry';
 import { timeAgo } from '../utils/timeAgo';
 
 export default function ExchangePostCard({
@@ -22,13 +23,14 @@ export default function ExchangePostCard({
 }) {
   const age = timeAgo(post.createdAt, now);
   const remainingMs = Date.parse(post.nowExchangeEndsAt ?? '') - now;
-  const expiringSoon = post.nowExchange && remainingMs > 0 && remainingMs <= 10 * 60_000;
+  const isNowExchange = post.nowExchange && (!Number.isFinite(remainingMs) || remainingMs > 0);
+  const expiringSoon = isNowExchange && remainingMs <= exchangeExpiryWarningMs;
   const accessibilityLabel = [
     `${post.title} 상세 보기`,
     post.regionName,
     age,
     expiringSoon ? '곧 만료' : null,
-    post.nowExchange ? '지금교환' : null,
+    isNowExchange ? '지금교환' : null,
     `바꾸고 싶은 아이템: ${post.wantedItem ?? '상관없음'}`,
   ]
     .filter(Boolean)
@@ -73,7 +75,7 @@ export default function ExchangePostCard({
                   </>
                 )}
               </View>
-              {post.nowExchange && (
+              {isNowExchange && (
                 <View className="mt-1.5 flex-row flex-wrap items-center gap-1">
                   {expiringSoon && (
                     <Badge

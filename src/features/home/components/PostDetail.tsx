@@ -37,6 +37,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   deletePost,
   getPostDetail,
+  postAuthorKey,
   postDeleteError,
   postDeleteLockedMessage,
   postDetailError,
@@ -45,7 +46,9 @@ import {
 } from '../api/postDetail';
 import { homePostsKey, type HomePostsPage } from '../api/homePosts';
 import { useExchangeStore } from '../store/useExchangeStore';
+import { exchangeExpiryWarningMs } from '../utils/exchangeExpiry';
 import { timeAgo } from '../utils/timeAgo';
+import OtherPostDetails from './OtherPostDetails';
 import MapCanvas from './MapCanvas';
 import PostPhotoViewer from './PostPhotoViewer';
 
@@ -184,12 +187,14 @@ export default function PostDetail() {
       }));
   }, [images, accessToken, sessionId, queryInstance]);
   const createdAt = detail.data?.createdAt;
-  const refreshAgeEverySecond = createdAt !== undefined && now - Date.parse(createdAt) < 60_000;
+  const remainingMs = Date.parse(detail.data?.nowExchangeEndsAt ?? '') - now;
+  const needsFastClock =
+    (createdAt !== undefined && now - Date.parse(createdAt) < 60_000) || remainingMs > 0;
   useEffect(() => {
     if (!createdAt) return;
-    const timer = setInterval(() => setNow(Date.now()), refreshAgeEverySecond ? 1000 : 15_000);
+    const timer = setInterval(() => setNow(Date.now()), needsFastClock ? 1000 : 15_000);
     return () => clearInterval(timer);
-  }, [createdAt, refreshAgeEverySecond]);
+  }, [createdAt, needsFastClock]);
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(main)/home');
@@ -332,7 +337,7 @@ export default function PostDetail() {
     }
   };
   const age = timeAgo(response.createdAt, now);
-  const remaining = Math.ceil((Date.parse(response.nowExchangeEndsAt ?? '') - now) / 60_000);
+  const remaining = Math.ceil(remainingMs / 60_000);
   const post = {
     ...response,
     photos,
@@ -348,6 +353,9 @@ export default function PostDetail() {
   };
   const requestCount = post.requestCount;
   const isNow = post.nowExchange || !!post.nowExchangeEndsAt;
+  const isOtherPost = !post.isMine;
+  const activeNowExchange = isNow && remainingMs > 0;
+  const photoHeight = isOtherPost ? 300 : photoWidth;
   const authorName = post.author.nickname;
   const showAction = !post.isMine || requestCount > 0;
   const actionDisabled = !post.isMine && !post.chatRoomId && !post.canRequest;
@@ -406,7 +414,7 @@ export default function PostDetail() {
         contentContainerStyle={{ paddingBottom: showAction ? 0 : insets.bottom }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ height: photoWidth }} className="overflow-hidden bg-[#E5E7EB]">
+        <View style={{ height: photoHeight }} className="overflow-hidden bg-[#E5E7EB]">
           {post.photos?.length ? (
             <ScrollView
               horizontal
@@ -451,7 +459,7 @@ export default function PostDetail() {
                           error: error?.replace(source.uri, source.uri.split(/[?#]/, 1)[0]),
                         });
                     }}
-                    style={{ width: photoWidth, height: photoWidth }}
+                    style={{ width: photoWidth, height: photoHeight }}
                     contentFit="cover"
                   />
                 </Pressable>
@@ -462,15 +470,17 @@ export default function PostDetail() {
               <Text className="font-sans text-[13px] text-[#99A1AF]">사진</Text>
             </View>
           )}
-          <View
-            pointerEvents="none"
-            style={{ position: 'absolute', bottom: 12, left: 12, flexDirection: 'row', gap: 8 }}
-          >
-            <DetailBadge dark photo>
-              {isNow ? '지금 교환' : '일반 교환'}
-            </DetailBadge>
-            {post.wanted === '상관없음' && <DetailBadge photo>제시 가능</DetailBadge>}
-          </View>
+          {!isOtherPost && (
+            <View
+              pointerEvents="none"
+              style={{ position: 'absolute', bottom: 12, left: 12, flexDirection: 'row', gap: 8 }}
+            >
+              <DetailBadge dark photo>
+                {isNow ? '지금 교환' : '일반 교환'}
+              </DetailBadge>
+              {post.wanted === '상관없음' && <DetailBadge photo>제시 가능</DetailBadge>}
+            </View>
+          )}
           {!!post.photos?.length && (
             <View
               pointerEvents="none"
@@ -478,10 +488,10 @@ export default function PostDetail() {
                 position: 'absolute',
                 right: 12,
                 bottom: 12,
-                minWidth: 45,
+                minWidth: isOtherPost ? 41 : 45,
                 height: 24,
                 borderRadius: 12,
-                backgroundColor: 'rgba(0,0,0,0.4)',
+                backgroundColor: isOtherPost ? '#000A3161' : 'rgba(0,0,0,0.4)',
                 alignItems: 'center',
                 justifyContent: 'center',
                 paddingHorizontal: 10,
@@ -496,281 +506,312 @@ export default function PostDetail() {
                   includeFontPadding: false,
                 }}
               >
-                {Math.min(photoIndex + 1, post.photos.length)} / {post.photos.length}
+                {isOtherPost
+                  ? `${Math.min(photoIndex + 1, post.photos.length)}/${post.photos.length}`
+                  : `${Math.min(photoIndex + 1, post.photos.length)} / ${post.photos.length}`}
               </Text>
             </View>
           )}
         </View>
-        <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
-          <Text
-            accessibilityRole="header"
-            className="font-sans"
-            style={{
-              fontSize: 20,
-              lineHeight: 26,
-              letterSpacing: -0.2,
-              color: '#030712',
-              includeFontPadding: false,
+        {isOtherPost ? (
+          <OtherPostDetails
+            post={response}
+            category={post.category}
+            age={age}
+            onMapPress={() => setMapOpen(true)}
+            exchangeTimeLeft={activeNowExchange ? remainingMs : undefined}
+            expiringSoon={activeNowExchange && remainingMs <= exchangeExpiryWarningMs}
+            onAuthorPress={() => {
+              queryClient.setQueryData(postAuthorKey(id, sessionId), post.author);
+              router.push({ pathname: '/post/author', params: { postId: id } });
             }}
-          >
-            {post.title}
-          </Text>
-          <Text
-            className="font-sans"
-            style={{
-              marginTop: 8,
-              fontSize: 14,
-              lineHeight: 22,
-              color: '#6A7282',
-              includeFontPadding: false,
-            }}
-          >
-            {post.location}{age ? ` · ${age}` : ''}
-          </Text>
-          <View
-            style={{
-              marginTop: 8,
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 8,
-              minHeight: 20,
-            }}
-          >
-            {isNow && (
-              <DetailBadge dark>
-                {post.remaining > 0 ? `${post.remaining}분 남음` : '교환 마감'}
-              </DetailBadge>
-            )}
-            <DetailBadge>{statusLabel}</DetailBadge>
-            <Text
-              className="font-sans"
-              style={{
-                marginLeft: 'auto',
-                fontSize: 12,
-                lineHeight: 18,
-                color: '#6A7282',
-                includeFontPadding: false,
-              }}
-            >
-              요청 {requestCount} · 조회 {post.viewCount ?? 0}
-            </Text>
-          </View>
-          <View style={{ marginTop: 20 }}>
-            <DetailDivider />
-          </View>
-          <View style={{ marginTop: 16, gap: 8 }}>
-            <InfoRow label="카테고리" value={post.category} />
-            <InfoRow label="상품상태" value={post.condition} />
-            <InfoRow label="원해요" value={post.wanted} />
-          </View>
-          <Text
-            className="font-sans"
-            style={{
-              marginTop: 24,
-              marginBottom: 24,
-              fontSize: 16,
-              lineHeight: 26,
-              color: '#364153',
-              includeFontPadding: false,
-            }}
-          >
-            {post.description || '등록된 상세 설명이 없어요.'}
-          </Text>
-          {!!post.tags?.length && (
-            <View
-              style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                gap: 8,
-                marginBottom: 24,
-              }}
-            >
-              {post.tags?.map((tag) => (
-                <DetailBadge key={tag}>{`#${tag}`}</DetailBadge>
-              ))}
-            </View>
-          )}
-          <DetailDivider />
-          <View
-            style={{
-              marginTop: 16,
-              marginBottom: 8,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 16,
-              minHeight: 22,
-            }}
-          >
-            <Text
-              numberOfLines={1}
-              className="font-sans"
-              style={{
-                width: 56,
-                flexShrink: 0,
-                fontSize: 14,
-                lineHeight: 22,
-                color: '#6A7282',
-                includeFontPadding: false,
-              }}
-            >
-              교환장소
-            </Text>
-            <View
-              style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}
-            >
+          />
+        ) : (
+          <>
+            <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
               <Text
-                numberOfLines={1}
-                ellipsizeMode="tail"
+                accessibilityRole="header"
                 className="font-sans"
                 style={{
-                  flexShrink: 1,
-                  fontSize: 14,
-                  lineHeight: 22,
+                  fontSize: 20,
+                  lineHeight: 26,
+                  letterSpacing: -0.2,
                   color: '#030712',
                   includeFontPadding: false,
                 }}
               >
-                {post.location}
+                {post.title}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="교환 장소 지도 열기"
-                onPress={() => setMapOpen(true)}
-                hitSlop={12}
-                style={{ width: 16, height: 16, flexShrink: 0 }}
-              >
-                <Icon icon={CaretRightIcon} size="md" color="#364153" />
-              </Pressable>
-            </View>
-          </View>
-          <View
-            style={{
-              height: 120,
-              overflow: 'hidden',
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: 'rgba(0,0,0,0.08)',
-              backgroundColor: '#F3F4F6',
-            }}
-          >
-            {post.locationPoint ? (
-              <MapCanvas point={post.locationPoint} preview />
-            ) : (
-              <View className="flex-1 items-center justify-center">
-                <Text className="font-sans text-[13px] text-[#99A1AF]">
-                  등록된 위치 좌표가 없어요.
-                </Text>
-              </View>
-            )}
-            {!!post.locationPoint && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="교환 장소 지도 보기"
-                onPress={() => setMapOpen(true)}
+              <Text
+                className="font-sans"
                 style={{
-                  position: 'absolute',
-                  bottom: 8,
-                  right: 8,
-                  minWidth: 57,
-                  height: 24,
-                  paddingHorizontal: 6,
-                  borderRadius: 8,
-                  backgroundColor: '#FFFFFF',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  marginTop: 8,
+                  fontSize: 14,
+                  lineHeight: 22,
+                  color: '#6A7282',
+                  includeFontPadding: false,
                 }}
               >
+                {post.location}
+                {age ? ` · ${age}` : ''}
+              </Text>
+              <View
+                style={{
+                  marginTop: 8,
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                  minHeight: 20,
+                }}
+              >
+                {isNow && (
+                  <DetailBadge dark>
+                    {post.remaining > 0 ? `${post.remaining}분 남음` : '교환 마감'}
+                  </DetailBadge>
+                )}
+                <DetailBadge>{statusLabel}</DetailBadge>
                 <Text
                   className="font-sans"
                   style={{
+                    marginLeft: 'auto',
                     fontSize: 12,
                     lineHeight: 18,
-                    letterSpacing: -0.12,
-                    color: '#4A5565',
+                    color: '#6A7282',
                     includeFontPadding: false,
                   }}
                 >
-                  지도 보기
+                  요청 {requestCount} · 조회 {post.viewCount ?? 0}
                 </Text>
-              </Pressable>
-            )}
-          </View>
-          {!!post.locationDetail && (
-            <Text
-              className="font-sans"
+              </View>
+              <View style={{ marginTop: 20 }}>
+                <DetailDivider />
+              </View>
+              <View style={{ marginTop: 16, gap: 8 }}>
+                <InfoRow label="카테고리" value={post.category} />
+                <InfoRow label="상품상태" value={post.condition} />
+                <InfoRow label="원해요" value={post.wanted} />
+              </View>
+              <Text
+                className="font-sans"
+                style={{
+                  marginTop: 24,
+                  marginBottom: 24,
+                  fontSize: 16,
+                  lineHeight: 26,
+                  color: '#364153',
+                  includeFontPadding: false,
+                }}
+              >
+                {post.description || '등록된 상세 설명이 없어요.'}
+              </Text>
+              {!!post.tags?.length && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                    marginBottom: 24,
+                  }}
+                >
+                  {post.tags?.map((tag) => (
+                    <DetailBadge key={tag}>{`#${tag}`}</DetailBadge>
+                  ))}
+                </View>
+              )}
+              <DetailDivider />
+              <View
+                style={{
+                  marginTop: 16,
+                  marginBottom: 8,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 16,
+                  minHeight: 22,
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  className="font-sans"
+                  style={{
+                    width: 56,
+                    flexShrink: 0,
+                    fontSize: 14,
+                    lineHeight: 22,
+                    color: '#6A7282',
+                    includeFontPadding: false,
+                  }}
+                >
+                  교환장소
+                </Text>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="font-sans"
+                    style={{
+                      flexShrink: 1,
+                      fontSize: 14,
+                      lineHeight: 22,
+                      color: '#030712',
+                      includeFontPadding: false,
+                    }}
+                  >
+                    {post.location}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="교환 장소 지도 열기"
+                    onPress={() => setMapOpen(true)}
+                    hitSlop={12}
+                    style={{ width: 16, height: 16, flexShrink: 0 }}
+                  >
+                    <Icon icon={CaretRightIcon} size="md" color="#364153" />
+                  </Pressable>
+                </View>
+              </View>
+              <View
+                style={{
+                  height: 120,
+                  overflow: 'hidden',
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: 'rgba(0,0,0,0.08)',
+                  backgroundColor: '#F3F4F6',
+                }}
+              >
+                {post.locationPoint ? (
+                  <MapCanvas point={post.locationPoint} preview />
+                ) : (
+                  <View className="flex-1 items-center justify-center">
+                    <Text className="font-sans text-[13px] text-[#99A1AF]">
+                      등록된 위치 좌표가 없어요.
+                    </Text>
+                  </View>
+                )}
+                {!!post.locationPoint && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="교환 장소 지도 보기"
+                    onPress={() => setMapOpen(true)}
+                    style={{
+                      position: 'absolute',
+                      bottom: 8,
+                      right: 8,
+                      minWidth: 57,
+                      height: 24,
+                      paddingHorizontal: 6,
+                      borderRadius: 8,
+                      backgroundColor: '#FFFFFF',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text
+                      className="font-sans"
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 18,
+                        letterSpacing: -0.12,
+                        color: '#4A5565',
+                        includeFontPadding: false,
+                      }}
+                    >
+                      지도 보기
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+              {!!post.locationDetail && (
+                <Text
+                  className="font-sans"
+                  style={{
+                    marginTop: 8,
+                    fontSize: 14,
+                    lineHeight: 22,
+                    color: '#030712',
+                    includeFontPadding: false,
+                  }}
+                >
+                  {post.locationDetail}
+                </Text>
+              )}
+            </View>
+            <View style={{ marginTop: 24, height: 6, backgroundColor: '#F3F4F6' }} />
+            <View
               style={{
-                marginTop: 8,
-                fontSize: 14,
-                lineHeight: 22,
-                color: '#030712',
-                includeFontPadding: false,
+                minHeight: 74,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingHorizontal: 16,
+                paddingVertical: 16,
               }}
             >
-              {post.locationDetail}
-            </Text>
-          )}
-        </View>
-        <View style={{ marginTop: 24, height: 6, backgroundColor: '#F3F4F6' }} />
-        <View
-          style={{
-            minHeight: 74,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            paddingHorizontal: 16,
-            paddingVertical: 16,
-          }}
-        >
-          <Thumbnail
-            size={40}
-            cornerStyle="rounded"
-            variant="hollow"
-            accessibilityLabel="작성자 프로필 이미지"
-          />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
-              numberOfLines={1}
-              className="font-sans"
-              style={{
-                fontSize: 16,
-                lineHeight: 22,
-                letterSpacing: -0.16,
-                color: '#030712',
-                includeFontPadding: false,
-              }}
-            >
-              {authorName}
-            </Text>
-            <Text
-              className="font-sans"
-              style={{ fontSize: 13, lineHeight: 20, color: '#6A7282', includeFontPadding: false }}
-            >
-              교환 완료 {post.author.completedCount}회
-            </Text>
-          </View>
-          <Text
-            className="font-sans"
-            style={{
-              fontSize: 14,
-              lineHeight: 20,
-              letterSpacing: -0.14,
-              color: '#6A7282',
-              textAlign: 'right',
-              includeFontPadding: false,
-            }}
-          >
-            매너 지표 —
-          </Text>
-        </View>
+              <Thumbnail
+                size={40}
+                cornerStyle="rounded"
+                variant="hollow"
+                accessibilityLabel="작성자 프로필 이미지"
+              />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text
+                  numberOfLines={1}
+                  className="font-sans"
+                  style={{
+                    fontSize: 16,
+                    lineHeight: 22,
+                    letterSpacing: -0.16,
+                    color: '#030712',
+                    includeFontPadding: false,
+                  }}
+                >
+                  {authorName}
+                </Text>
+                <Text
+                  className="font-sans"
+                  style={{
+                    fontSize: 13,
+                    lineHeight: 20,
+                    color: '#6A7282',
+                    includeFontPadding: false,
+                  }}
+                >
+                  교환 완료 {post.author.completedCount}회
+                </Text>
+              </View>
+              <Text
+                className="font-sans"
+                style={{
+                  fontSize: 14,
+                  lineHeight: 20,
+                  letterSpacing: -0.14,
+                  color: '#6A7282',
+                  textAlign: 'right',
+                  includeFontPadding: false,
+                }}
+              >
+                매너 지표 —
+              </Text>
+            </View>
+          </>
+        )}
       </ScrollView>
       {showAction && (
         <View
           style={{
             backgroundColor: '#FFFFFF',
             paddingHorizontal: 16,
-            paddingTop: 12,
-            paddingBottom: 8 + insets.bottom,
+            paddingTop: isOtherPost ? 10 : 12,
+            paddingBottom: isOtherPost ? 10 + Math.max(34, insets.bottom) : 8 + insets.bottom,
             flexShrink: 0,
           }}
         >
@@ -788,7 +829,7 @@ export default function PostDetail() {
               height: 52,
               width: '100%',
               borderRadius: 12,
-              backgroundColor: actionDisabled ? '#D1D5DC' : '#364153',
+              backgroundColor: actionDisabled ? '#D1D5DC' : isOtherPost ? '#9C43FF' : '#364153',
               alignItems: 'center',
               justifyContent: 'center',
             }}
@@ -796,9 +837,9 @@ export default function PostDetail() {
             <Text
               className="font-sans"
               style={{
-                fontSize: 16,
-                lineHeight: 22,
-                letterSpacing: -0.16,
+                fontSize: isOtherPost ? 18 : 16,
+                lineHeight: isOtherPost ? 24 : 22,
+                letterSpacing: isOtherPost ? -0.18 : -0.16,
                 color: actionDisabled ? '#99A1AF' : '#FFFFFF',
                 includeFontPadding: false,
               }}

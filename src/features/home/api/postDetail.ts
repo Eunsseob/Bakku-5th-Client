@@ -4,6 +4,8 @@ import { API_URL, apiData, apiRequest, type ApiResponse } from '@/shared/api/cli
 
 export const postEditLockedMessage = '약속이 잡힌 글은 수정할 수 없어요';
 export const postDeleteLockedMessage = '교환 가능한 글만 삭제할 수 있어요.';
+export const postAuthorKey = (postId: string | undefined, sessionId: number) =>
+  ['post-author', postId, sessionId] as const;
 
 export type PostDetailResponse = {
   id: number;
