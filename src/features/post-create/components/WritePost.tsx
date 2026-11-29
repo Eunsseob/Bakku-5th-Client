@@ -15,6 +15,7 @@ import {
 import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
+import { Modal } from '@/shared/components/display/Modal';
 import {
   createPost,
   PostImageValidationError,
@@ -83,6 +84,7 @@ export default function WritePost({
   const [description, setDescription] = useState(originalPost?.description ?? '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [toast, setToast] = useToastMessage();
   const submitting = useRef(false);
   const uploadedImages = useRef<{ sessionId: number; photos: string; keys: string[] } | null>(null);
@@ -105,8 +107,13 @@ export default function WritePost({
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: '/post/[id]', params: { id: String(id) } });
   };
-  const quit = () => {
+  const requestQuit = () => {
+    if (!submitting.current) setShowDiscardConfirm(true);
+  };
+  const closeDiscardConfirm = () => setShowDiscardConfirm(false);
+  const discard = () => {
     if (submitting.current) return;
+    closeDiscardConfirm();
     if (originalPost) {
       returnToDetail(originalPost.id);
       return;
@@ -275,27 +282,23 @@ export default function WritePost({
       setIsSubmitting(false);
     }
   };
-  if (step === 1 || step === 2) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
+  const renderStep = () => {
+    if (step === 1 || step === 2) {
+      return (
         <ExchangeTiming
           step={step}
           minutes={minutes}
           onDurationSelect={setMinutes}
           onsite={onsite}
           onSelect={setOnsite}
-          onQuit={quit}
-          onBack={() => (step === 2 ? setStep(1) : quit())}
+          onQuit={requestQuit}
+          onBack={step === 2 ? () => setStep(1) : discard}
           onNext={() => setStep(step === 1 && onsite ? 2 : 3)}
         />
-      </>
-    );
-  }
-  if (step === 3) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
+      );
+    }
+    if (step === 3) {
+      return (
         <ExchangeGoods
           editing={editing}
           progress={{ current: totalSteps - 2, total: totalSteps }}
@@ -317,17 +320,14 @@ export default function WritePost({
           onConditionChange={(value) => setConditions([value])}
           description={description}
           onDescriptionChange={setDescription}
-          onQuit={quit}
-          onBack={() => (editing ? quit() : setStep(onsite ? 2 : 1))}
+          onQuit={requestQuit}
+          onBack={() => (editing ? requestQuit() : setStep(onsite ? 2 : 1))}
           onNext={() => setStep(4)}
         />
-      </>
-    );
-  }
-  if (step === 4) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
+      );
+    }
+    if (step === 4) {
+      return (
         <ExchangeWanted
           editing={editing}
           progress={{ current: totalSteps - 1, total: totalSteps }}
@@ -337,16 +337,13 @@ export default function WritePost({
           onAnyItemChange={setAnyItem}
           quantity={quantity}
           onQuantityChange={setQuantity}
-          onQuit={quit}
+          onQuit={requestQuit}
           onBack={() => setStep(3)}
           onNext={() => setStep(5)}
         />
-      </>
-    );
-  }
-  return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
+      );
+    }
+    return (
       <ExchangePlace
         editing={editing}
         progress={{ current: totalSteps, total: totalSteps }}
@@ -363,11 +360,27 @@ export default function WritePost({
         submitting={isSubmitting}
         uploadingPhotos={isUploadingPhotos}
         toast={toast}
-        onQuit={quit}
+        onQuit={requestQuit}
         onBack={() => {
           if (!submitting.current) setStep(4);
         }}
         onSubmit={submit}
+      />
+    );
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      {renderStep()}
+      <Modal
+        visible={showDiscardConfirm}
+        title="작성을 중단할까요?"
+        description="작성된 내용은 저장되지 않아요."
+        primary={{ label: '작성 중단', feedback: 'destructive', onPress: discard }}
+        secondary={{ label: '취소', onPress: closeDiscardConfirm }}
+        maxWidth={311}
+        onRequestClose={closeDiscardConfirm}
       />
     </>
   );

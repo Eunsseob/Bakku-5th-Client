@@ -14,11 +14,11 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import LocationSelection from './LocationSelection';
 import type { MapPoint } from '@/features/home/components/MapCanvas';
+import LocationSelection from './LocationSelection';
 
-import ExchangeProgress, { type ExchangeProgressValue } from './ExchangeProgress';
 import { useValidationScroll } from '../utils/useValidationScroll';
+import ExchangeProgress, { type ExchangeProgressValue } from './ExchangeProgress';
 
 type ExchangePlaceProps = {
   editing?: boolean;
@@ -158,7 +158,7 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
           className={`!h-[52px] self-stretch !rounded-xl ${props.submitting ? '' : '!bg-[#9C43FF]'}`}
         >
           {props.uploadingPhotos
-            ? '사진 올리는 중...'
+            ? '게시물 올리는 중...'
             : props.editing
             ? props.submitting
               ? '저장 중…'

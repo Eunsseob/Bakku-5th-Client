@@ -93,3 +93,11 @@ export function rejectAppointment(appointmentId: number) {
     url: `/v1/appointments/${appointmentId}/reject`,
   });
 }
+
+/** 제안자가 아직 응답받지 않은 약속을 취소한다 */
+export function withdrawAppointment(appointmentId: number) {
+  return apiData<AppointmentResponse | undefined>({
+    method: 'POST',
+    url: `/v1/appointments/${appointmentId}/withdraw`,
+  });
+}

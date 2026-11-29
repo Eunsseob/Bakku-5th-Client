@@ -46,7 +46,7 @@ export default function ExchangeTiming({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="교환글 작성 닫기"
-            onPress={onQuit}
+            onPress={onBack}
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
             <XIcon size={24} color="#232531" weight="bold" />

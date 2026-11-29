@@ -18,6 +18,7 @@ import {
   getCurrentAppointment,
   getExchange,
   rejectAppointment,
+  withdrawAppointment,
 } from '../api/exchangeApi';
 import { appointmentIdsOf, toChatRoomDetail } from '../api/mapChat';
 import { chatKeys, exchangeKeys } from '../api/queryKeys';
@@ -36,6 +37,7 @@ export function useChatRoom(roomId: string) {
   const queryClient = useQueryClient();
   const mockRoom = useChatStore((state) => state.rooms[roomId]);
 
+  const pendingProposalActions = useRef(new Set<number>());
   const chatRoomId = Number(roomId);
   const enabled = !USE_MOCK_CHAT && Number.isInteger(chatRoomId);
 
@@ -43,6 +45,7 @@ export function useChatRoom(roomId: string) {
     queryKey: chatKeys.room(chatRoomId),
     queryFn: () => getChatRoom(chatRoomId),
     enabled,
+    refetchInterval: POLL_MS,
   });
   const messagesQuery = useQuery({
     queryKey: chatKeys.messages(chatRoomId),
@@ -61,6 +64,7 @@ export function useChatRoom(roomId: string) {
     queryKey: exchangeKeys.current(exchangeId ?? 0),
     queryFn: () => getCurrentAppointment(exchangeId as number),
     enabled: enabled && exchangeId !== undefined,
+    refetchInterval: (query) => (query.state.data?.status === 'CONFIRMED' ? POLL_MS : false),
   });
 
   const messages = messagesQuery.data?.content;
@@ -70,6 +74,8 @@ export function useChatRoom(roomId: string) {
       queryKey: exchangeKeys.appointment(appointmentId),
       queryFn: () => getAppointment(appointmentId),
       enabled,
+      refetchInterval: ({ state: { data } }) =>
+        data?.status === 'PROPOSED' || data?.status === 'CONFIRMED' ? POLL_MS : false,
     })),
   });
 
@@ -79,7 +85,7 @@ export function useChatRoom(roomId: string) {
   });
 
   const remoteRoom =
-    roomQuery.data && messages
+    !roomQuery.isError && roomQuery.data && messages
       ? toChatRoomDetail({
           room: roomQuery.data,
           messages,
@@ -122,11 +128,29 @@ export function useChatRoom(roomId: string) {
   }, [enabled, lastMessageId, myLastRead, chatRoomId, queryClient]);
 
   const store = useChatStore.getState;
-  const appointmentIdOf = (messageId: string) => {
+  const respondToProposal = async (
+    messageId: string,
+    action: 'accept' | 'reject' | 'withdraw',
+    respond: (id: number) => Promise<AppointmentResponse | undefined>,
+  ) => {
+    if (USE_MOCK_CHAT) return store()[action](roomId, messageId);
     const message = remoteRoom?.messages.find((item) => item.id === messageId);
-    return message?.type === 'proposal' || message?.type === 'completion'
-      ? message.appointmentId
-      : undefined;
+    if (message?.type !== 'proposal' || message.state !== 'pending') return;
+    if (message.sender !== (action === 'withdraw' ? 'me' : 'other')) return;
+
+    const { appointmentId } = message;
+    const pending = pendingProposalActions.current;
+    if (appointmentId === undefined || pending.has(appointmentId)) return;
+    pending.add(appointmentId);
+    const key = exchangeKeys.appointment(appointmentId);
+    try {
+      const result = await respond(appointmentId);
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
+      if (result?.id === appointmentId) queryClient.setQueryData(key, result);
+    } finally {
+      await refreshCards();
+      pending.delete(appointmentId);
+    }
   };
 
   return {
@@ -152,20 +176,12 @@ export function useChatRoom(roomId: string) {
     },
 
     /** A-4 약속 수락 */
-    accept: async (messageId: string) => {
-      const appointmentId = appointmentIdOf(messageId);
-      if (appointmentId === undefined) return store().accept(roomId, messageId);
-      await acceptAppointment(appointmentId);
-      await refreshCards();
-    },
+    accept: (messageId: string) => respondToProposal(messageId, 'accept', acceptAppointment),
 
     /** A-5 약속 제안 거절 */
-    reject: async (messageId: string) => {
-      const appointmentId = appointmentIdOf(messageId);
-      if (appointmentId === undefined) return store().reject(roomId, messageId);
-      await rejectAppointment(appointmentId);
-      await refreshCards();
-    },
+    reject: (messageId: string) => respondToProposal(messageId, 'reject', rejectAppointment),
+
+    withdraw: (messageId: string) => respondToProposal(messageId, 'withdraw', withdrawAppointment),
 
     /** F-1 교환 확인 결과 반영. 서버 방은 카드를 다시 읽는다 */
     resolveCompletion: (messageId: string, state: ConfirmResult['state']) => {
@@ -183,7 +199,19 @@ export function useChatRoom(roomId: string) {
     /** CH-7 채팅방 나가기 */
     leave: async () => {
       const result = await leaveChatRoom(chatRoomId);
-      await queryClient.invalidateQueries({ queryKey: chatKeys.rooms });
+      const roomKey = chatKeys.room(chatRoomId);
+      await queryClient.cancelQueries({ queryKey: roomKey, exact: true });
+      queryClient.removeQueries({ queryKey: roomKey, exact: true });
+      queryClient.removeQueries({ queryKey: chatKeys.messages(chatRoomId), exact: true });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: chatKeys.rooms }),
+        ...(result?.appointmentCanceled
+          ? [
+              queryClient.invalidateQueries({ queryKey: exchangeKeys.all }),
+              queryClient.invalidateQueries({ queryKey: exchangeKeys.appointments }),
+            ]
+          : []),
+      ]);
       return result;
     },
   };

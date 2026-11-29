@@ -52,12 +52,20 @@ type ProposalCardProps = {
   state: ProposalState;
   onAccept: () => void;
   onReject: () => void;
+  onWithdraw: () => void;
 };
 
 // BDS 메시지 버블 Chatbubble/reserveationcard
 // 흰 바탕 · 테두리 stroke/assistive · r12 · 안쪽 좌우 12 위아래 14 · 사이 10
 // 제목 body/md bold → 구분선 → 내용(사이 8) → 안내 문구 → 버튼 (Chatbubble/reserved/button)
-export function ProposalCard({ mine, appointment, state, onAccept, onReject }: ProposalCardProps) {
+export function ProposalCard({
+  mine,
+  appointment,
+  state,
+  onAccept,
+  onReject,
+  onWithdraw,
+}: ProposalCardProps) {
   const confirmed = state === 'accepted';
 
   let footer = null;
@@ -73,11 +81,17 @@ export function ProposalCard({ mine, appointment, state, onAccept, onReject }: P
         </Button>
       </View>
     );
-  } else if (!confirmed) {
+  } else if (state === 'pending') {
+    footer = (
+      <Button hierarchy="secondary" size="sm" onPress={onWithdraw} className="self-stretch">
+        제안 취소
+      </Button>
+    );
+  } else if (state !== 'accepted') {
     // state=unselected: 누를 수 없는 회색 버튼
     footer = (
       <Button hierarchy="secondary" size="sm" disabled className="self-stretch">
-        {state === 'pending' ? '수락 대기중' : '거절했어요'}
+        {state === 'rejected' ? '거절했어요' : state === 'withdrawn' && mine ? '취소함' : '취소됨'}
       </Button>
     );
   }

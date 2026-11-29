@@ -8,7 +8,6 @@ import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -249,7 +248,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
           }}
           onResetFilters={resetFilters}
           onSearchPress={() => router.push('/search')}
-          onNotificationsPress={() => Alert.alert('알림', '새로운 알림이 없어요.')}
+          onNotificationsPress={() => router.push('/notifications')}
           onCategoryChange={(nextCategory) => {
             setCategory(nextCategory);
             setMode(null);

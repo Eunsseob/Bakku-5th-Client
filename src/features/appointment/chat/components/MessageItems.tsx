@@ -125,6 +125,7 @@ type MessageItemProps = {
   onRequestItemPress?: (item: ExchangeItem) => void;
   onAcceptProposal?: (messageId: string) => void;
   onRejectProposal?: (messageId: string) => void;
+  onWithdrawProposal?: (messageId: string) => void;
   /** F-1 [무사히 교환했어요] */
   onCompleteExchange?: (messageId: string) => void;
   /** F-1 [교환하지 못했어요] */
@@ -136,6 +137,7 @@ export function MessageItem({
   onRequestItemPress,
   onAcceptProposal,
   onRejectProposal,
+  onWithdrawProposal,
   onCompleteExchange,
   onCancelExchange,
 }: MessageItemProps) {
@@ -174,6 +176,7 @@ export function MessageItem({
           state={message.state}
           onAccept={() => onAcceptProposal?.(message.id)}
           onReject={() => onRejectProposal?.(message.id)}
+          onWithdraw={() => onWithdrawProposal?.(message.id)}
         />
       </Row>
     );
