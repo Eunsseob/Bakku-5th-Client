@@ -50,6 +50,7 @@ import { exchangeExpiryWarningMs } from '../utils/exchangeExpiry';
 import { timeAgo } from '../utils/timeAgo';
 import OtherPostDetails from './OtherPostDetails';
 import MapCanvas from './MapCanvas';
+import MapPreviewButton from './MapPreviewButton';
 import PostPhotoViewer from './PostPhotoViewer';
 
 function DetailDivider() {
@@ -668,38 +669,7 @@ export default function PostDetail() {
                     </Text>
                   </View>
                 )}
-                {!!post.locationPoint && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="교환 장소 지도 보기"
-                    onPress={() => setMapOpen(true)}
-                    style={{
-                      position: 'absolute',
-                      bottom: 8,
-                      right: 8,
-                      minWidth: 57,
-                      height: 24,
-                      paddingHorizontal: 6,
-                      borderRadius: 8,
-                      backgroundColor: '#FFFFFF',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text
-                      className="font-sans"
-                      style={{
-                        fontSize: 12,
-                        lineHeight: 18,
-                        letterSpacing: -0.12,
-                        color: '#4A5565',
-                        includeFontPadding: false,
-                      }}
-                    >
-                      지도 보기
-                    </Text>
-                  </Pressable>
-                )}
+                {!!post.locationPoint && <MapPreviewButton onPress={() => setMapOpen(true)} />}
               </View>
               {!!post.locationDetail && (
                 <Text
@@ -1075,12 +1045,38 @@ export default function PostDetail() {
         presentationStyle="fullScreen"
         onRequestClose={() => setMapOpen(false)}
       >
-        <View className="flex-1 bg-white" style={{ paddingBottom: insets.bottom }}>
-          <TopNavigation type="screen" title="교환 장소" onBack={() => setMapOpen(false)} />
-          {mapOpen && post.locationPoint && <MapCanvas point={post.locationPoint} />}
-          <Text className="px-4 py-4 font-sans text-[14px] leading-[22px] text-[#364153]">
-            {post.location}
-          </Text>
+        <View className="flex-1 bg-white">
+          {mapOpen && post.locationPoint && <MapCanvas point={post.locationPoint} placeDetail />}
+          <TopNavigation
+            type="screen"
+            onBack={() => setMapOpen(false)}
+            className="absolute inset-x-0 top-0"
+          />
+          <View
+            className="absolute inset-x-0 bottom-0 overflow-hidden rounded-t-24 bg-white"
+            style={{ paddingBottom: Math.max(34, insets.bottom) }}
+          >
+            <View className="h-3 items-center justify-end">
+              <View className="h-1 w-12 rounded-max bg-object-subtlest" />
+            </View>
+            <View className="min-h-[82px] gap-1 px-4 py-3.5">
+              <Text
+                accessibilityRole="header"
+                className="font-sans text-[20px] leading-[26px] text-[#2E303D]"
+                style={{ includeFontPadding: false, letterSpacing: -0.2 }}
+              >
+                {post.location}
+              </Text>
+              {!!post.place.regionName && (
+                <Text
+                  className="font-sans text-[15px] leading-6 text-[#00051E8D]"
+                  style={{ includeFontPadding: false }}
+                >
+                  {post.place.regionName}
+                </Text>
+              )}
+            </View>
+          </View>
         </View>
       </Modal>
     </View>

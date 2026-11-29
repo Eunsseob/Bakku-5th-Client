@@ -1,12 +1,11 @@
 import { uploadPostImages } from '@/features/post-create/api/createPost';
 import PhotoSelection from '@/features/post-create/components/PhotoSelection';
-import { Button, Chip, Icon, TextField, Thumbnail, TopNavigation } from '@/shared/components';
+import { Button, Chip, Icon, Modal, TextField, Thumbnail, TopNavigation } from '@/shared/components';
 import { useKeyboardGapForLastField } from '@/shared/hooks/useKeyboardGapForLastField';
 import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -37,6 +36,7 @@ export function PostRequestScreen({
   const [condition, setCondition] = useState<(typeof conditions)[number]>();
   const [description, setDescription] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [leaveAction, setLeaveAction] = useState<'back' | 'quit' | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const descriptionKeyboard = useKeyboardGapForLastField(scrollRef);
   const { busy, submitExchange } = useSubmitExchange(postId);
@@ -56,17 +56,16 @@ export function PostRequestScreen({
     }));
   };
 
-  const confirmLeaving = (leave: () => void) => {
+  const confirmLeaving = (action: 'back' | 'quit') => {
     if (busy) return;
-    if (!photos.length && !name && !condition && !description) {
-      leave();
+    if (action === 'back' && !photos.length && !name && !condition && !description) {
+      onBack();
       return;
     }
-    Alert.alert('작성을 그만둘까요?', '입력한 제품 정보가 사라져요.', [
-      { text: '계속 작성', style: 'cancel' },
-      { text: '그만두기', style: 'destructive', onPress: leave },
-    ]);
+    Keyboard.dismiss();
+    setLeaveAction(action);
   };
+  const closeDiscardConfirm = () => setLeaveAction(null);
 
   return (
     <KeyboardAvoidingView
@@ -77,9 +76,9 @@ export function PostRequestScreen({
       <TopNavigation
         type="screen"
         title="제품 정보 입력"
-        onBack={() => confirmLeaving(onBack)}
+        onBack={() => confirmLeaving('back')}
         trailingLabel="그만두기"
-        onTrailingPress={() => confirmLeaving(onQuit)}
+        onTrailingPress={() => confirmLeaving('quit')}
       />
       <ScrollView
         ref={scrollRef}
@@ -217,6 +216,23 @@ export function PostRequestScreen({
         photos={photos}
         onClose={() => setPickerOpen(false)}
         onPhotosChange={setPhotos}
+      />
+      <Modal
+        visible={leaveAction !== null}
+        title="작성을 중단할까요?"
+        description="작성된 내용은 저장되지 않아요."
+        primary={{
+          label: '작성 중단',
+          feedback: 'destructive',
+          onPress: () => {
+            closeDiscardConfirm();
+            if (leaveAction === 'quit') onQuit();
+            else if (leaveAction === 'back') onBack();
+          },
+        }}
+        secondary={{ label: '취소', onPress: closeDiscardConfirm }}
+        maxWidth={311}
+        onRequestClose={closeDiscardConfirm}
       />
     </KeyboardAvoidingView>
   );

@@ -1,11 +1,11 @@
 import { Badge, Icon, TextDivider } from '@/shared/components';
-import { MapTrifoldIcon } from 'phosphor-react-native/src/icons/MapTrifold';
 import { UserIcon } from 'phosphor-react-native/src/icons/User';
 import { Pressable, Text, View } from 'react-native';
 
 import type { PostDetailResponse } from '../api/postDetail';
 import { formatExchangeTimeLeft } from '../utils/exchangeExpiry';
 import MapCanvas from './MapCanvas';
+import MapPreviewButton from './MapPreviewButton';
 
 type Props = {
   post: PostDetailResponse;
@@ -117,16 +117,7 @@ export default function OtherPostDetails({
         </Text>
         <View className="h-[120px] overflow-hidden rounded-xl border border-[#00264E0D] bg-[#F2F4F6]">
           <MapCanvas point={{ latitude: place.lat, longitude: place.lng }} preview />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="교환 장소 지도 보기"
-            onPress={onMapPress}
-            hitSlop={8}
-            className="absolute bottom-2 right-2 h-[22px] min-w-[72px] flex-row items-center justify-center gap-1 rounded-md bg-white px-1"
-          >
-            <Icon icon={MapTrifoldIcon} size="xs" color="#000419AA" />
-            <Text className="font-sans text-[12px] leading-[18px] text-[#464855]">지도 보기</Text>
-          </Pressable>
+          <MapPreviewButton onPress={onMapPress} />
         </View>
         <View className="gap-3">
           <DetailField label="위치" value={place.name} />
