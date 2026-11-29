@@ -30,7 +30,21 @@ const INPUT_DISABLED_MESSAGE: Record<InputDisabledReason, string> = {
   OTHER_EXCHANGE_COMPLETED: '다른 사람과 교환이 완료되어 대화할 수 없어요',
   COUNTERPART_LEFT: '상대가 채팅방을 나갔어요',
   BLOCKED: '차단한 상대와는 대화할 수 없어요',
+  COUNTERPART_WITHDRAWN: '탈퇴한 사용자와는 대화할 수 없어요',
+  COUNTERPART_RESTRICTED: '지금은 대화할 수 없는 상태에요',
+  // TODO: Figma E5-5 는 'N월 N일까지' 를 함께 보여준다. CH-2 에는 해제 날짜가 없어 MB-2 restrictedUntil 이 오면 붙인다
+  MEMBER_RESTRICTED: '이용이 제한되었어요',
 };
+
+const READ_ONLY_MESSAGE = '대화할 수 없는 채팅방이에요';
+
+/** 입력창 대신 보여줄 안내. 앱이 모르는 이유가 와도 입력은 막는다 */
+function toInputDisabledMessage({ inputDisabledReason, status }: ChatRoomResponse) {
+  if (inputDisabledReason) {
+    return INPUT_DISABLED_MESSAGE[inputDisabledReason] ?? READ_ONLY_MESSAGE;
+  }
+  return status === 'READ_ONLY' ? READ_ONLY_MESSAGE : null;
+}
 
 /** 화면에 따로 그릴 카드가 없는 카드 메시지는 안내 문구로 보여준다 */
 const CARD_NOTICE: Partial<Record<CardType, string>> = {
@@ -52,6 +66,7 @@ export function toExchangeStatus(
 ): ExchangeStatus {
   if (badge === 'COMPLETED' || status === 'COMPLETED') return 'completed';
   if (badge === 'RESERVED' || status === 'RESERVED') return 'reserved';
+  if (status === 'DELETED') return 'deleted';
   return 'available';
 }
 
@@ -266,11 +281,7 @@ export function toChatRoomDetail({
       exchangeId: room.exchangeId,
       notificationEnabled: room.notificationEnabled,
       leaveImpact: room.leaveImpact,
-      inputDisabledMessage: room.inputDisabledReason
-        ? INPUT_DISABLED_MESSAGE[room.inputDisabledReason]
-        : room.status === 'READ_ONLY'
-          ? '대화할 수 없는 채팅방이에요'
-          : null,
+      inputDisabledMessage: toInputDisabledMessage(room),
     },
   };
 }

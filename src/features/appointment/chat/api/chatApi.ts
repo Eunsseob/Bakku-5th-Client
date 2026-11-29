@@ -33,10 +33,17 @@ export type ChatRoomSummaryResponse = {
   notificationEnabled: boolean;
 };
 
-export type InputDisabledReason = 'OTHER_EXCHANGE_COMPLETED' | 'COUNTERPART_LEFT' | 'BLOCKED';
+export type InputDisabledReason =
+  | 'OTHER_EXCHANGE_COMPLETED'
+  | 'COUNTERPART_LEFT'
+  | 'BLOCKED'
+  | 'COUNTERPART_WITHDRAWN'
+  | 'COUNTERPART_RESTRICTED'
+  | 'MEMBER_RESTRICTED';
 
-/** 나가기 확인 팝업 종류 */
-export type LeaveImpact = 'NONE' | 'UNILATERAL_CANCEL' | 'UNILATERAL_CANCEL_IMMINENT';
+/** 나가기 확인 팝업 종류. COMPLETE_EXCHANGE: 교환 확인 중이라 나가면 교환 완료로 처리된다 */
+export type LeaveImpact =
+  'NONE' | 'UNILATERAL_CANCEL' | 'UNILATERAL_CANCEL_IMMINENT' | 'COMPLETE_EXCHANGE';
 
 /** CH-2 채팅방 상세 */
 export type ChatRoomResponse = {
@@ -110,8 +117,10 @@ export type LeaveChatRoomResponse = {
 
 const roomUrl = (chatRoomId: number) => `/v1/chat-rooms/${chatRoomId}`;
 
-/** CH-1 채팅 목록 (최근 메시지 시각 내림차순) */
-export function getChatRooms(params: { cursor?: string; size?: number } = {}) {
+/** CH-1 채팅 목록 (최근 메시지 시각 내림차순). direction 을 생략하면 전체 */
+export function getChatRooms(
+  params: { direction?: 'RECEIVED' | 'SENT'; cursor?: string; size?: number } = {},
+) {
   return apiData<CursorPage<ChatRoomSummaryResponse>>({
     method: 'GET',
     url: '/v1/members/me/chat-rooms',

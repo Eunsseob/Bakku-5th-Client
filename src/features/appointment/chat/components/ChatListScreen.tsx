@@ -21,15 +21,14 @@ const STATUS_OPTIONS: { key: ExchangeStatus; label: string }[] = [
 ];
 
 export function ChatListScreen() {
-  const { rooms, isLoading, isError, refetch } = useChatRooms();
   const [filter, setFilter] = useState<Filter>('all');
+  // 받은 · 보낸 요청은 서버(CH-1 direction)가 걸러 준다
+  const direction = filter === 'received' || filter === 'sent' ? filter : undefined;
+  const { rooms, isLoading, isError, refetch } = useChatRooms(direction);
   const [status, setStatus] = useState<ExchangeStatus | null>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
 
   const visibleRooms = useMemo(() => {
-    if (filter === 'received' || filter === 'sent') {
-      return rooms.filter((room) => room.direction === filter);
-    }
     if (filter === 'status' && status) {
       return rooms.filter((room) => room.status === status);
     }
@@ -62,9 +61,8 @@ export function ChatListScreen() {
         type="home"
         title="채팅"
         actions={[{ icon: BellIcon, accessibilityLabel: '알림', onPress: () => {} }]}
-        tabs={
-          rooms.length > 0 ? { items: tabs, selectedKey: filter, onSelect: selectTab } : undefined
-        }
+        // 목록이 비어도 탭은 보인다 (E-1-1). 결과가 없는 필터에서 다른 탭으로 돌아갈 수 있어야 한다
+        tabs={{ items: tabs, selectedKey: filter, onSelect: selectTab }}
       />
       {isError ? (
         <View className="flex-1 justify-center">
@@ -73,7 +71,7 @@ export function ChatListScreen() {
             action={{ label: '다시 시도', onPress: () => refetch() }}
           />
         </View>
-      ) : isLoading ? null : rooms.length === 0 ? (
+      ) : isLoading ? null : rooms.length === 0 && !direction ? (
         // E-1-1 채팅 목록-비어있음: BDS Empty state
         <View className="flex-1 justify-center">
           <EmptyState

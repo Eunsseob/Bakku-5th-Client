@@ -59,9 +59,11 @@ const LEAVE_DESCRIPTION: Record<LeaveImpact, string> = {
   UNILATERAL_CANCEL: '나가면 확정된 약속이 취소돼요. 나간 채팅방은 다시 들어올 수 없어요.',
   UNILATERAL_CANCEL_IMMINENT:
     '약속이 얼마 남지 않아 지금 나가면 매너 지표에 반영돼요. 나간 채팅방은 다시 들어올 수 없어요.',
+  // E6-2 교환 확인 메시지-나가기 모달
+  COMPLETE_EXCHANGE: '완료되지 않은 교환이 있어요.\n대화방을 나가면 교환 완료 처리돼요.',
 };
 
-/** E-3 + 메뉴. appointmentDisabled: 약속이 확정(예약중)됐거나 교환이 끝났을 때 */
+/** E-3 + 메뉴. appointmentDisabled: 약속이 확정(예약중)됐거나, 교환이 끝났거나, 글이 삭제됐을 때 */
 function plusMenu(appointmentDisabled: boolean): SheetMenuOption[] {
   return [
     { key: 'photo', label: '사진 선택', icon: ImageIcon },
@@ -280,6 +282,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
 
   const notificationEnabled = room.remote?.notificationEnabled ?? true;
   const inputDisabledMessage = room.remote?.inputDisabledMessage;
+  const leaveImpact = room.remote?.leaveImpact ?? 'NONE';
 
   const selectMenu = (key: string) => {
     setMenuOpen(false);
@@ -419,8 +422,8 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
       />
       <Modal
         visible={leaveOpen}
-        title="채팅방을 나갈까요?"
-        description={LEAVE_DESCRIPTION[room.remote?.leaveImpact ?? 'NONE']}
+        title={leaveImpact === 'COMPLETE_EXCHANGE' ? '대화방을 나갈까요?' : '채팅방을 나갈까요?'}
+        description={LEAVE_DESCRIPTION[leaveImpact]}
         onRequestClose={() => setLeaveOpen(false)}
         secondary={{ label: '취소', onPress: () => setLeaveOpen(false) }}
         primary={{ label: '나가기', onPress: leaveRoom }}

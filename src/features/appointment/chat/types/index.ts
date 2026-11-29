@@ -2,8 +2,8 @@ import type { CompletionState } from '@/features/completion/review/types';
 
 import type { LeaveImpact } from '../api/chatApi';
 
-/** 교환글 진행 상태 */
-export type ExchangeStatus = 'available' | 'reserved' | 'completed';
+/** 교환글 진행 상태. deleted: 삭제된 글 */
+export type ExchangeStatus = 'available' | 'reserved' | 'completed' | 'deleted';
 
 /** 물건 상태 */
 export type ItemCondition = 'sealed' | 'opened';

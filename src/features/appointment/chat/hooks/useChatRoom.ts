@@ -96,13 +96,15 @@ export function useChatRoom(roomId: string) {
   /** 약속 · 교환 상태가 바뀌었을 수 있으니 카드와 상단 정보를 다시 읽는다 */
   const refreshCards = () =>
     Promise.all([
+      queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) }),
       queryClient.invalidateQueries({ queryKey: chatKeys.messages(chatRoomId) }),
       queryClient.invalidateQueries({ queryKey: exchangeKeys.all }),
       queryClient.invalidateQueries({ queryKey: exchangeKeys.appointments }),
       queryClient.invalidateQueries({ queryKey: chatKeys.rooms }),
     ]);
 
-  // 새 메시지가 오면: 카드 상태를 다시 읽고(상대가 수락 · 응답했을 수 있다), 읽음 처리(CH-5)
+  // 새 메시지가 오면: 카드 상태(상대가 수락 · 응답했을 수 있다)와 방 정보(나가기 팝업 종류 · 입력 가능 여부)를
+  // 다시 읽고, 읽음 처리(CH-5)
   const lastMessageId = messages?.reduce((max, message) => Math.max(max, message.messageId), 0);
   const seenLastRef = useRef<number | undefined>(undefined);
   const readRef = useRef<number>(0);
@@ -110,6 +112,7 @@ export function useChatRoom(roomId: string) {
   useEffect(() => {
     if (!enabled || !lastMessageId) return;
     if (seenLastRef.current !== undefined && lastMessageId > seenLastRef.current) {
+      queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
       queryClient.invalidateQueries({ queryKey: exchangeKeys.all });
       queryClient.invalidateQueries({ queryKey: exchangeKeys.appointments });
     }
