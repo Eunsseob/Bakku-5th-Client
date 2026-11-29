@@ -1,10 +1,10 @@
-import { Button, Checkbox, Chip, TextField, TopNavigation } from '@/shared/components';
+import { Button, Checkbox, TextField, TopNavigation } from '@/shared/components';
 import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import ExchangeProgress, { type ExchangeProgressValue } from './ExchangeProgress';
 import { useValidationScroll } from '../utils/useValidationScroll';
+import ExchangeProgress, { type ExchangeProgressValue } from './ExchangeProgress';
 
 type ExchangeWantedProps = {
   editing?: boolean;
@@ -13,8 +13,6 @@ type ExchangeWantedProps = {
   onWantedChange: (value: string) => void;
   anyItem: boolean;
   onAnyItemChange: (value: boolean) => void;
-  quantity: string;
-  onQuantityChange: (value: string) => void;
   onBack: () => void;
   onQuit: () => void;
   onNext: () => void;
@@ -25,21 +23,14 @@ export default function ExchangeWanted(props: ExchangeWantedProps) {
   const [submitted, setSubmitted] = useState(false);
   const [wantedTouched, setWantedTouched] = useState(false);
   const wantedRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const { scrollRef, fieldLayout, focusError } = useValidationScroll<'wanted' | 'quantity'>();
+  const { scrollRef, fieldLayout, focusError } = useValidationScroll<'wanted'>();
   const wantedError =
-    !props.anyItem && !props.wanted.trim() ? '받고 싶은 제품명을 입력해 주세요.' : undefined;
-  const quantityError =
-    !props.anyItem && !props.editing && !props.quantity ? '교환 개수를 선택해 주세요.' : undefined;
+    !props.anyItem && !props.wanted.trim() ? '제품명을 입력해주세요.' : undefined;
   const next = () => {
     setSubmitted(true);
     if (wantedError) focusError('wanted', wantedError, wantedRef.current);
-    else if (quantityError) focusError('quantity', quantityError);
     else props.onNext();
   };
-  const quantities = [
-    { label: '1개씩 교환', value: '1:1만', width: 86 },
-    { label: '여러 개 교환', value: '여러 개 교환', width: 95 },
-  ];
 
   return (
     <KeyboardAvoidingView
@@ -95,55 +86,13 @@ export default function ExchangeWanted(props: ExchangeWantedProps) {
           className="mt-3 min-h-11 items-center"
           onPress={() => props.onAnyItemChange(!props.anyItem)}
         />
-        {!props.anyItem && !props.editing && (
-          <View onLayout={fieldLayout('quantity')} className="mt-8 gap-3">
-            <Text
-              style={{ includeFontPadding: false }}
-              className="font-sans text-[14px] leading-5 text-[#030712]"
-            >
-              교환 개수
-            </Text>
-            <View
-              accessibilityRole="radiogroup"
-              accessibilityLabel="교환 개수"
-              className="flex-row gap-2"
-            >
-              {quantities.map((option) => {
-                const selected = props.quantity === option.value;
-                return (
-                  <Chip
-                    key={option.value}
-                    size="sm"
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
-                    hierarchy={selected ? 'primary' : 'secondary'}
-                    variant={selected ? 'solid' : 'outlined'}
-                    onPress={() => props.onQuantityChange(option.value)}
-                    className="!h-[38px] !px-0"
-                    style={{
-                      width: option.width,
-                      backgroundColor: selected ? '#364153' : '#FFFFFF',
-                      borderColor: submitted && quantityError ? '#EC0042' : '#D1D5DC',
-                    }}
-                  >
-                    {option.label}
-                  </Chip>
-                );
-              })}
-            </View>
-            {submitted && quantityError && (
-              <Text className="font-sans text-label-md text-theme-red-bold">{quantityError}</Text>
-            )}
-          </View>
-        )}
       </ScrollView>
-      <View className="shrink-0 bg-white px-4 pt-3" style={{ paddingBottom: 8 + insets.bottom }}>
-        <Button
-          hierarchy="primary"
-          onPress={next}
-          className="!h-[52px] self-stretch !rounded-xl !bg-[#364153]"
-        >
-          계속하기
+      <View
+        className="shrink-0 bg-white px-4 pt-3"
+        style={{ paddingBottom: 8 + Math.max(34, insets.bottom) }}
+      >
+        <Button hierarchy="primary" size="lg" onPress={next} className="self-stretch">
+          다음
         </Button>
       </View>
     </KeyboardAvoidingView>

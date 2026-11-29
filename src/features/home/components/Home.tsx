@@ -18,7 +18,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getHomePosts, homePostsKey } from '../api/homePosts';
-import { useExchangeStore } from '../store/useExchangeStore';
 import ExchangePostCard from './ExchangePostCard';
 import HomeHeader, { type ExchangeMode } from './HomeHeader';
 import HomePostMenu from './HomePostMenu';
@@ -79,8 +78,6 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
   const [searchFilter, setSearchFilter] = useState<(typeof searchFilters)[number]['label']>('전체');
   const [mode, setMode] = useState<ExchangeMode | null>(null);
   const filterScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const publishedPostId = useExchangeStore((state) => state.publishedPostId);
-  const dismissPublishedToast = useExchangeStore((state) => state.dismissPublishedToast);
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionId = useAuthStore((state) => state.sessionId);
   const [menu, setMenu] = useState<{ id: number; sessionId: number } | null>(null);
@@ -121,13 +118,6 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
         : undefined,
     enabled: canFetch,
   });
-  useFocusEffect(
-    useCallback(() => {
-      if (searchVisible || publishedPostId === null) return;
-      const timer = setTimeout(dismissPublishedToast, 5000);
-      return () => clearTimeout(timer);
-    }, [searchVisible, publishedPostId, dismissPublishedToast]),
-  );
   const uniquePosts = new Map(
     posts.data?.pages.flatMap((page) => page.content.map((post) => [post.id, post] as const)),
   );
@@ -390,30 +380,6 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
               />
             </View>
           )}
-        </View>
-      )}
-      {!searchVisible && publishedPostId !== null && (
-        <View
-          accessibilityLiveRegion="polite"
-          className="absolute bottom-[116px] left-4 right-4 min-h-12 flex-row items-center justify-between rounded-xl bg-[#2E2E33] pl-4 pr-2"
-        >
-          <Text style={font} className="flex-1 text-[14px] leading-[17px] text-white">
-            교환글을 올렸어요
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="방금 작성한 내 글 보기"
-            onPress={() => {
-              const id = publishedPostId;
-              dismissPublishedToast();
-              router.push({ pathname: '/post/[id]', params: { id: String(id) } });
-            }}
-            className="min-h-12 justify-center px-2"
-          >
-            <Text style={font} className="text-[14px] leading-[17px] text-white">
-              내 글 보기
-            </Text>
-          </Pressable>
         </View>
       )}
       {menu && menu.sessionId === sessionId && (

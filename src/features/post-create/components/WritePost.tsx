@@ -69,7 +69,6 @@ export default function WritePost({
   const [conditions, setConditions] = useState([originalPost?.opened ? '개봉' : '미개봉']);
   const [wanted, setWanted] = useState(originalPost?.wantedItem ?? '');
   const [anyItem, setAnyItem] = useState(editing && originalPost.wantedItem === null);
-  const [quantity, setQuantity] = useState('1:1만');
   const [location, setLocation] = useState(originalPost?.place.name ?? '');
   const [locationDetail, setLocationDetail] = useState(originalPost?.place.memo ?? '');
   const [regionName, setRegionName] = useState(originalPost?.place.regionName ?? '');
@@ -97,7 +96,7 @@ export default function WritePost({
     postTitle.length <= 40 &&
     !!category &&
     conditions.length > 0 &&
-    (anyItem || (!!wanted.trim() && !!quantity)) &&
+    (anyItem || !!wanted.trim()) &&
     !!location.trim() &&
     !!regionName &&
     !!locationPoint &&
@@ -261,7 +260,6 @@ export default function WritePost({
         photos,
         tags,
         condition: conditions,
-        quantity: anyItem ? '' : quantity,
         location,
         locationDetail,
         locationPoint,
@@ -335,8 +333,6 @@ export default function WritePost({
           onWantedChange={setWanted}
           anyItem={anyItem}
           onAnyItemChange={setAnyItem}
-          quantity={quantity}
-          onQuantityChange={setQuantity}
           onQuit={requestQuit}
           onBack={() => setStep(3)}
           onNext={() => setStep(5)}

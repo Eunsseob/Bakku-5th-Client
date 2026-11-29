@@ -1,6 +1,15 @@
 import { semantic } from '@/design-tokens';
 import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
-import { Button, Chip, Icon, TextField, Thumbnail, Toast, TopNavigation } from '@/shared/components';
+import {
+  Button,
+  Chip,
+  Icon,
+  TextField,
+  Thumbnail,
+  Toast,
+  TopNavigation,
+} from '@/shared/components';
+import { useKeyboardGapForLastField } from '@/shared/hooks/useKeyboardGapForLastField';
 import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
@@ -52,6 +61,8 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
   const { scrollRef, fieldLayout, focusError } = useValidationScroll<
     'photos' | 'title' | 'category' | 'condition'
   >();
+
+  const descriptionKeyboard = useKeyboardGapForLastField(scrollRef);
   const titleLength = props.title.trim().length;
   const photoError = props.photos.length ? undefined : '제품 사진을 한 장 이상 추가해 주세요.';
   const titleError =
@@ -89,7 +100,11 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
         className="flex-1"
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingBottom: descriptionKeyboard.paddingBottom,
+        }}
+        {...descriptionKeyboard.scrollProps}
       >
         <ExchangeProgress {...props.progress} />
         <Text
@@ -289,7 +304,7 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
             <Icon icon={CaretRightIcon} size="xl" color="#364153" />
           </Pressable>
         </View>
-        <View className="mt-8">
+        <View className="mt-8" onLayout={descriptionKeyboard.onFieldLayout}>
           <TextField
             label="자세한 설명"
             optional
@@ -298,11 +313,18 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
             placeholderTextColor="#99A1AF"
             value={props.description}
             onChangeText={props.onDescriptionChange}
+            {...descriptionKeyboard.focusProps}
             maxLength={1000}
           />
         </View>
       </ScrollView>
-      <View className="shrink-0 bg-white px-4 pt-3" style={{ paddingBottom: 8 + insets.bottom }}>
+      <View
+        className="shrink-0 bg-white px-4 pt-3"
+        style={{
+          paddingBottom: 8 + insets.bottom,
+          display: descriptionKeyboard.active ? 'none' : 'flex',
+        }}
+      >
         {toast && (
           <View
             pointerEvents="none"

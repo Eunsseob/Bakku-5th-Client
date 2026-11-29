@@ -3,6 +3,7 @@ import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { MapPinIcon } from 'phosphor-react-native/src/icons/MapPin';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,8 +16,11 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MapPoint } from '@/features/home/components/MapCanvas';
-import LocationSelection from './LocationSelection';
+import type { PlaceResult } from '../api/placeSearch';
+import ExchangePlacePreview from './ExchangePlacePreview';
+import LocationSearch from './LocationSearch';
 
+import { getExchangeRegion } from '../utils/exchangeRegion';
 import { useValidationScroll } from '../utils/useValidationScroll';
 import ExchangeProgress, { type ExchangeProgressValue } from './ExchangeProgress';
 
@@ -40,6 +44,9 @@ type ExchangePlaceProps = {
 export default function ExchangePlace(props: ExchangePlaceProps) {
   const insets = useSafeAreaInsets();
   const [locationOpen, setLocationOpen] = useState(false);
+  const [locationModalShown, setLocationModalShown] = useState(false);
+  const [previewPlace, setPreviewPlace] = useState<PlaceResult | null>(null);
+  const [reopenedSearch, setReopenedSearch] = useState<{ query: string; revision: number }>();
   const [submitted, setSubmitted] = useState(false);
   const [locationTouched, setLocationTouched] = useState(false);
   const [detailTouched, setDetailTouched] = useState(false);
@@ -51,7 +58,26 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
       : '교환 장소를 선택해 주세요.';
   const showLocationError = (submitted || locationTouched) && locationError;
   const closeLocationPicker = () => {
+    if (previewPlace) {
+      setPreviewPlace(null);
+      return;
+    }
     setLocationTouched(true);
+    setReopenedSearch(undefined);
+    setLocationOpen(false);
+  };
+  const confirmLocation = (place: PlaceResult) => {
+    const regionName = place.regionName || getExchangeRegion(place.address);
+    if (!regionName) {
+      Alert.alert('지역을 확인할 수 없어요', '주소가 있는 장소를 검색해 선택해 주세요.');
+      return;
+    }
+    props.onLocationChange(place.name, regionName, {
+      latitude: place.latitude,
+      longitude: place.longitude,
+    });
+    setPreviewPlace(null);
+    setReopenedSearch(undefined);
     setLocationOpen(false);
   };
   const detailError =
@@ -93,35 +119,40 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
         <View onLayout={fieldLayout('location')} className="mt-8 gap-3">
           <Text
             style={{ includeFontPadding: false }}
-            className="font-sans text-[14px] leading-5 text-[#030712]"
+            className="font-sans text-[14px] leading-5 tracking-[-0.14px] text-[#1A1B27]"
           >
             장소 설정
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={
-              props.location ? `교환 장소 변경, ${props.location}` : '교환 희망 장소, 위치 추가'
-            }
-            onPress={() => setLocationOpen(true)}
+            accessibilityLabel={props.location ? `교환 장소 변경, ${props.location}` : '교환 장소 검색'}
+            onPress={() => {
+              setLocationModalShown(false);
+              setLocationOpen(true);
+            }}
             onBlur={() => setLocationTouched(true)}
             disabled={props.submitting}
-            className={`h-[50px] flex-row items-center gap-2 rounded-lg border px-3.5 ${showLocationError ? 'border-theme-red-bold bg-theme-red-subtlest' : 'border-[#D1D5DC]'}`}
+            className={`h-[50px] flex-row items-center gap-2 rounded-lg border px-[13px] ${
+              showLocationError
+                ? 'border-theme-red-bold bg-theme-red-subtlest'
+                : props.location
+                  ? 'border-[#00144831]'
+                  : 'border-[#D1D5DC]'
+            }`}
           >
-            {!!props.location && <Icon icon={MapPinIcon} size="lg" color="#364153" />}
+            {!!props.location && <Icon icon={MapPinIcon} size="lg" weight="fill" color="#464855" />}
             <Text
               numberOfLines={1}
-              className={`flex-1 font-sans text-[16px] leading-[26px] ${props.location ? 'text-[#364153]' : 'text-[#4A5565]'}`}
+              className={`flex-1 font-sans text-[16px] leading-[26px] ${props.location ? 'text-[#232531]' : 'text-[#99A1AF]'}`}
+              style={{ includeFontPadding: false }}
             >
-              {props.location || '교환 희망 장소'}
+              {props.location || '교환하고 싶은 장소를 선택해주세요.'}
             </Text>
-            {!props.location && (
-              <>
-                <Text className="font-sans text-[12px] leading-[18px] text-[#99A1AF]">
-                  위치 추가
-                </Text>
-                <Icon icon={CaretRightIcon} size="xl" color="#99A1AF" />
-              </>
-            )}
+            <Icon
+              icon={CaretRightIcon}
+              size={props.location ? 'lg' : 'xl'}
+              color={props.location ? '#00051E8D' : '#99A1AF'}
+            />
           </Pressable>
           {showLocationError && (
             <Text className="font-sans text-label-md text-theme-red-bold">{showLocationError}</Text>
@@ -133,7 +164,7 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
             label="상세 주소"
             optional
             multiline
-            placeholder="교환할 장소의 상세한 주소를 알려주세요."
+            placeholder="교환하고 싶은 장소의 상세한 주소를 알려주세요."
             placeholderTextColor="#99A1AF"
             value={props.detail}
             onChangeText={props.onDetailChange}
@@ -172,21 +203,34 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
         visible={locationOpen}
         animationType="slide"
         presentationStyle="fullScreen"
+        onShow={() => setLocationModalShown(true)}
         onRequestClose={closeLocationPicker}
       >
         {locationOpen && (
           <SafeAreaProvider>
-            <LocationSelection
-              initialLocation={props.location}
-              initialDetail={props.detail}
-              initialRegionName={props.regionName}
-              initialPoint={props.point}
-              onClose={closeLocationPicker}
-              onConfirm={(location, regionName, point) => {
-                props.onLocationChange(location, regionName, point);
-                setLocationOpen(false);
-              }}
-            />
+            <View className={previewPlace ? 'hidden' : 'flex-1'}>
+              <LocationSearch
+                key={reopenedSearch?.revision ?? 0}
+                initialQuery={reopenedSearch?.query ?? props.location}
+                modalShown={locationModalShown}
+                onBack={closeLocationPicker}
+                onSelect={setPreviewPlace}
+              />
+            </View>
+            {previewPlace && (
+              <ExchangePlacePreview
+                place={previewPlace}
+                onBack={closeLocationPicker}
+                onSearch={(query) => {
+                  setReopenedSearch((previous) => ({
+                    query,
+                    revision: (previous?.revision ?? 0) + 1,
+                  }));
+                  setPreviewPlace(null);
+                }}
+                onConfirm={() => confirmLocation(previewPlace)}
+              />
+            )}
           </SafeAreaProvider>
         )}
       </Modal>

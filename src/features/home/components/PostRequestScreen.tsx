@@ -1,9 +1,10 @@
 import { uploadPostImages } from '@/features/post-create/api/createPost';
 import PhotoSelection from '@/features/post-create/components/PhotoSelection';
 import { Button, Chip, Icon, TextField, Thumbnail, TopNavigation } from '@/shared/components';
+import { useKeyboardGapForLastField } from '@/shared/hooks/useKeyboardGapForLastField';
 import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
   Keyboard,
@@ -36,6 +37,8 @@ export function PostRequestScreen({
   const [condition, setCondition] = useState<(typeof conditions)[number]>();
   const [description, setDescription] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const descriptionKeyboard = useKeyboardGapForLastField(scrollRef);
   const { busy, submitExchange } = useSubmitExchange(postId);
 
   const submit = () => {
@@ -79,9 +82,17 @@ export function PostRequestScreen({
         onTrailingPress={() => confirmLeaving(onQuit)}
       />
       <ScrollView
+        ref={scrollRef}
         className="flex-1"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 32, gap: 32 }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 32,
+          paddingBottom: descriptionKeyboard.paddingBottom,
+          gap: 32,
+        }}
+        {...descriptionKeyboard.scrollProps}
       >
         <Text
           accessibilityRole="header"
@@ -175,19 +186,28 @@ export function PostRequestScreen({
             </Text>
           )}
         </View>
-        <TextField
-          label="자세한 설명"
-          accessibilityLabel="자세한 설명"
-          optional
-          multiline
-          placeholder="제품에 대한 구체적인 사항을 알려주세요."
-          value={description}
-          onChangeText={setDescription}
-          disabled={busy}
-          maxLength={1000}
-        />
+        <View onLayout={descriptionKeyboard.onFieldLayout}>
+          <TextField
+            label="자세한 설명"
+            accessibilityLabel="자세한 설명"
+            optional
+            multiline
+            placeholder="제품에 대한 구체적인 사항을 알려주세요."
+            value={description}
+            onChangeText={setDescription}
+            disabled={busy}
+            maxLength={1000}
+            {...descriptionKeyboard.focusProps}
+          />
+        </View>
       </ScrollView>
-      <View className="px-4 pt-2.5" style={{ paddingBottom: 10 + insets.bottom }}>
+      <View
+        className="px-4 pt-2.5"
+        style={{
+          paddingBottom: 10 + insets.bottom,
+          display: descriptionKeyboard.active ? 'none' : 'flex',
+        }}
+      >
         <Button className="self-stretch" disabled={busy} onPress={submit}>
           {busy ? '교환 요청 보내는 중…' : '교환 요청하기'}
         </Button>

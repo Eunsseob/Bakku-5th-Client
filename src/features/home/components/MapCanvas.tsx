@@ -5,6 +5,7 @@ export type MapCanvasProps = {
   point: MapPoint;
   onSelect?: (point: MapPoint) => void;
   preview?: boolean;
+  showCenterPin?: boolean;
   initialZoom?: number;
   onZoomChange?: (zoom: number) => void;
   centerSelection?: boolean;

@@ -15,6 +15,7 @@ export default function MapCanvas({
   point,
   onSelect,
   preview = false,
+  showCenterPin = true,
   initialZoom = 15,
   onZoomChange,
   centerSelection = false,
@@ -155,7 +156,7 @@ export default function MapCanvas({
           </NaverMapMarkerOverlay>
         )}
       </NaverMapView>
-      {(centerSelection || preview) && (
+      {showCenterPin && (centerSelection || preview) && (
         <View
           pointerEvents="none"
           style={{
