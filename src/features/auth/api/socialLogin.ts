@@ -43,6 +43,12 @@ function maskSecrets(body: Record<string, string>) {
   );
 }
 
+export class SocialLoginRestrictedError extends Error {
+  constructor(readonly code: 'MEMBER_002' | 'MEMBER_003') {
+    super(code);
+  }
+}
+
 export async function socialLogin(provider: SocialProvider, credential: SocialCredential) {
   const url = `/v1/auth/${provider}/login`;
   const body = {

@@ -24,8 +24,7 @@ export default function ExchangeWanted(props: ExchangeWantedProps) {
   const [wantedTouched, setWantedTouched] = useState(false);
   const wantedRef = useRef<ComponentRef<typeof TextInput>>(null);
   const { scrollRef, fieldLayout, focusError } = useValidationScroll<'wanted'>();
-  const wantedError =
-    !props.anyItem && !props.wanted.trim() ? '제품명을 입력해주세요.' : undefined;
+  const wantedError = !props.anyItem && !props.wanted.trim() ? '제품명을 입력해주세요.' : undefined;
   const next = () => {
     setSubmitted(true);
     if (wantedError) focusError('wanted', wantedError, wantedRef.current);

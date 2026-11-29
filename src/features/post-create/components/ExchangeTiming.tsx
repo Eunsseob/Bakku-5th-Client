@@ -156,11 +156,7 @@ export default function ExchangeTiming({
         <Text className="mb-[38px] mt-[30px] font-sans text-[20px] leading-[26px] tracking-[-0.2px] text-[#030712]">
           언제까지 교환할 수 있나요?
         </Text>
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel="교환 가능 시간"
-          className="gap-2"
-        >
+        <View accessibilityRole="radiogroup" accessibilityLabel="교환 가능 시간" className="gap-2">
           {options.map((option) => {
             const selected = option.selected;
             return (

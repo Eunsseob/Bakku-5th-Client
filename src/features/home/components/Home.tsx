@@ -153,9 +153,17 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
     setMode(null);
   };
 
+  const resetAndScrollFilters = useCallback(() => {
+    setCategory('전체');
+    setMode(null);
+    filterScrollRef.current?.scrollTo({ x: 0, animated: true });
+  }, []);
+
+  const showHomeEmpty = homeLoadFailed || homeHasNoResults;
   let homeEmptyContent;
   if (homeLoadFailed) {
-    const connectionFailed = isAxiosError(posts.error) && posts.error.code === AxiosError.ERR_NETWORK;
+    const connectionFailed =
+      isAxiosError(posts.error) && posts.error.code === AxiosError.ERR_NETWORK;
     homeEmptyContent = {
       title: connectionFailed ? '인터넷에 연결할 수 없어요.' : '게시글을 불러오지 못했어요.',
       description: connectionFailed
@@ -179,10 +187,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
         description: '다른 조건의 게시글을 찾아보세요.',
         action: {
           label: '전체 보기',
-          onPress: () => {
-            resetFilters();
-            filterScrollRef.current?.scrollTo({ x: 0, animated: true });
-          },
+          onPress: resetAndScrollFilters,
         },
       };
     } else if (location === '전체') {
@@ -320,7 +325,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
               justifyContent: centerEmptyState ? 'center' : undefined,
               paddingHorizontal: 16,
               paddingTop: centerEmptyState ? 0 : 8,
-              paddingBottom: homeEmptyContent
+              paddingBottom: showHomeEmpty
                 ? 0
                 : searchVisible
                   ? insets.bottom + 16
@@ -333,8 +338,8 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
                 </Text>
               ) : waitingForKeyword || posts.isLoading ? (
                 <ActivityIndicator className="py-12" />
-              ) : homeEmptyContent ? (
-                <EmptyState className="!px-0" icon={EmptyFeedIcon} {...homeEmptyContent} />
+              ) : showHomeEmpty ? (
+                <EmptyState className="!px-0" icon={EmptyFeedIcon} {...homeEmptyContent!} />
               ) : posts.isError && !posts.data ? (
                 <Pressable accessibilityRole="button" onPress={() => void posts.refetch()}>
                   <Text style={font} className="py-12 text-center text-[14px] text-[#737380]">
@@ -374,10 +379,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
           />
           {!searchVisible && (
             <View className="absolute right-4" style={{ bottom: writeButtonBottom }}>
-              <Fab
-                accessibilityLabel="교환 글쓰기"
-                onPress={openWrite}
-              />
+              <Fab accessibilityLabel="교환 글쓰기" onPress={openWrite} />
             </View>
           )}
         </View>

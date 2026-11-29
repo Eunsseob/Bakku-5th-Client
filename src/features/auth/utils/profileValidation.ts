@@ -15,8 +15,7 @@ export function validateNickname(value: string): string | null {
 }
 
 export function validateBirthDate(value: string, today = new Date()): string | null {
-  if (!/^\d{4}\s*\.\s*\d{2}\s*\.\s*\d{2}$/.test(value))
-    return '생년월일을 입력해주세요.';
+  if (!/^\d{4}\s*\.\s*\d{2}\s*\.\s*\d{2}$/.test(value)) return '생년월일을 입력해주세요.';
   const [year, month, day] = value.split(/\s*\.\s*/).map(Number);
   const date = new Date(year, month - 1, day);
   if (

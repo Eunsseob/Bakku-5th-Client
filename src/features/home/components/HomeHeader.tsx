@@ -21,7 +21,7 @@ type Props = {
   onResetFilters: () => void;
 };
 
-export default function HomeHeader(props: Props) {
+export default function HomeHeader({ filterScrollRef, ...props }: Props) {
   const chips = [
     {
       label: '전체',
@@ -56,7 +56,7 @@ export default function HomeHeader(props: Props) {
         ]}
       />
       <ScrollView
-        ref={props.filterScrollRef}
+        ref={filterScrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 8 }}

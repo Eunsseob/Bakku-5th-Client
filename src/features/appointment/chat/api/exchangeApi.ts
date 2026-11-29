@@ -110,14 +110,6 @@ export function proposeAppointment(exchangeId: number, body: ProposeAppointmentR
   });
 }
 
-/** A-6 제안 철회 (제안한 사람이 자기 제안을 취소) */
-export function withdrawAppointment(appointmentId: number) {
-  return apiData<AppointmentResponse>({
-    method: 'POST',
-    url: `/v1/appointments/${appointmentId}/withdraw`,
-  });
-}
-
 /** A-4 약속 수락. 본문은 생략할 수 있다 (약속 전 알림은 2차) */
 export function acceptAppointment(appointmentId: number) {
   return apiData<AppointmentResponse>({

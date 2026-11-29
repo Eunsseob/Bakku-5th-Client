@@ -125,7 +125,9 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={props.location ? `교환 장소 변경, ${props.location}` : '교환 장소 검색'}
+            accessibilityLabel={
+              props.location ? `교환 장소 변경, ${props.location}` : '교환 장소 검색'
+            }
             onPress={() => {
               setLocationModalShown(false);
               setLocationOpen(true);
@@ -191,12 +193,12 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
           {props.uploadingPhotos
             ? '게시물 올리는 중...'
             : props.editing
-            ? props.submitting
-              ? '수정 중…'
-              : '수정하기'
-            : props.submitting
-              ? '등록 중…'
-              : '작성 완료'}
+              ? props.submitting
+                ? '수정 중…'
+                : '수정하기'
+              : props.submitting
+                ? '등록 중…'
+                : '작성 완료'}
         </Button>
       </View>
       <Modal

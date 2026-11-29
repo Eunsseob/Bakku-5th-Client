@@ -10,12 +10,13 @@ export async function completeSignupFromDraft() {
   if (agreements.length === 0) throw new Error('이전 단계로 돌아가 약관에 동의해 주세요.');
 
   const tokens = await completeSignup({
-    ...signupSession,
+    signupToken: signupSession.signupToken,
+    deviceId: signupSession.deviceId,
     agreements,
     nickname: profile.nickname.trim(),
     birthDate: profile.birthDate.split(/\s*\.\s*/).join('-'),
     gender: profile.gender === 'female' ? 'FEMALE' : profile.gender === 'male' ? 'MALE' : null,
   });
-  useAuthStore.getState().setTokens(tokens, signupSession.deviceId);
+  useAuthStore.getState().setTokens(tokens, signupSession.deviceId, signupSession.provider);
   setSignupSession(null);
 }

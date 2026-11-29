@@ -5,7 +5,12 @@ import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { useAuthStore } from '@/shared/api/useAuthStore';
-import { type SocialCredential, type SocialProvider, socialLogin } from '../api/socialLogin';
+import {
+  type SocialCredential,
+  type SocialProvider,
+  socialLogin,
+  SocialLoginRestrictedError,
+} from '../api/socialLogin';
 import { useSignupStore } from '../store/useSignupStore';
 import { enterMainAfterAuth } from '../utils/enterMainAfterAuth';
 import LoginLayout from './LoginLayout';
@@ -24,6 +29,11 @@ const restrictionMessages = {
 
 export default function Login() {
   const router = useRouter();
+  const [restrictionCode, setRestrictionCode] = useState<SocialLoginRestrictedError['code'] | null>(
+    null,
+  );
+  const restriction = restrictionCode ? restrictionMessages[restrictionCode] : undefined;
+  const closeRestrictionModal = () => setRestrictionCode(null);
   // Apple 로그인은 iOS 에서만 지원된다 (Android · 웹은 false)
   const [appleAvailable, setAppleAvailable] = useState(false);
   useEffect(() => {
@@ -32,10 +42,13 @@ export default function Login() {
       .catch(() => setAppleAvailable(false));
   }, []);
   const authenticate = async (provider: SocialProvider, credential: SocialCredential) => {
-    const { signupToken, accessToken, refreshToken, deviceId } = await socialLogin(
-      provider,
-      credential,
-    );
+    const result = await socialLogin(provider, credential).catch((error: unknown) => {
+      if (!(error instanceof SocialLoginRestrictedError)) throw error;
+      setRestrictionCode(error.code);
+      return null;
+    });
+    if (!result) return;
+    const { signupToken, accessToken, refreshToken, deviceId } = result;
     const signup = useSignupStore.getState();
     if (signupToken) {
       signup.reset();
@@ -117,10 +130,20 @@ export default function Login() {
     }
   };
   return (
-    <LoginLayout
-      onKakao={handleKakaoLogin}
-      onNaver={handleNaverLogin}
-      onApple={appleAvailable ? handleAppleLogin : undefined}
-    />
+    <>
+      <LoginLayout
+        onKakao={handleKakaoLogin}
+        onNaver={handleNaverLogin}
+        onApple={appleAvailable ? handleAppleLogin : undefined}
+      />
+      <Modal
+        visible={restriction !== undefined}
+        title={restriction?.title}
+        description={restriction?.description}
+        maxWidth={311}
+        primary={{ label: '확인', onPress: closeRestrictionModal }}
+        onRequestClose={closeRestrictionModal}
+      />
+    </>
   );
 }

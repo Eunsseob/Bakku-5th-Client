@@ -762,7 +762,7 @@ export default function PostDetail() {
             disabled={actionDisabled}
             onPress={() => {
               if (post.isMine) {
-                router.push({ pathname: '/post/received-requests', params: { id } });
+                Alert.alert(actionLabel, '이 화면은 준비 중이에요.');
               } else if (canOpenExchangeSheet) setExchangeSheetOpen(true);
               else if (post.chatRoomId) {
                 router.push({ pathname: '/chat/[id]', params: { id: String(post.chatRoomId) } });

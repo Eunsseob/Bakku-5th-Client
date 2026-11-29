@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type Query, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { USE_MOCK_CHAT } from '@/constants/chat';
@@ -77,8 +77,10 @@ export function useChatRoom(roomId: string) {
       queryKey: exchangeKeys.appointment(appointmentId),
       queryFn: () => getAppointment(appointmentId),
       enabled,
-      refetchInterval: ({ state: { data } }) =>
-        data?.status === 'PROPOSED' || data?.status === 'CONFIRMED' ? POLL_MS : false,
+      refetchInterval: (query: Query<AppointmentResponse>) =>
+        query.state.data?.status === 'PROPOSED' || query.state.data?.status === 'CONFIRMED'
+          ? POLL_MS
+          : false,
     })),
   });
 
@@ -197,14 +199,6 @@ export function useChatRoom(roomId: string) {
         place: draft.place,
         offeredItemIds: draft.itemIds.map(Number),
       });
-      await refreshCards();
-    },
-
-    /** A-6 내가 보낸 제안 철회 */
-    withdraw: async (messageId: string) => {
-      const appointmentId = appointmentIdOf(messageId);
-      if (appointmentId === undefined) return store().withdraw(roomId, messageId);
-      await withdrawAppointment(appointmentId);
       await refreshCards();
     },
 
