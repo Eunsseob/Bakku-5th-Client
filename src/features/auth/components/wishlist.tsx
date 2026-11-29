@@ -14,9 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAuthStore } from '@/shared/api/useAuthStore';
-import { completeSignup } from '../api/signup';
-import { useSignupStore } from '@/features/auth/store/useSignupStore';
+import { completeSignupFromDraft } from '../utils/completeSignupFromDraft';
 
 const font = { fontFamily: 'Pretendard', includeFontPadding: false };
 
@@ -26,30 +24,11 @@ export default function Wishlist() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const finish = async () => {
     if (submitting.current) return;
-    const signup = useSignupStore.getState();
-    const { signupSession, agreements, profile } = signup;
-    if (!signupSession) {
-      Alert.alert('가입 정보를 찾을 수 없어요', '소셜 로그인을 다시 진행해 주세요.');
-      return;
-    }
-    if (agreements.length === 0) {
-      Alert.alert('약관 동의가 필요해요', '이전 단계로 돌아가 약관에 동의해 주세요.');
-      return;
-    }
-
     submitting.current = true;
     setIsSubmitting(true);
     Keyboard.dismiss();
     try {
-      const result = await completeSignup({
-        ...signupSession,
-        agreements,
-        nickname: profile.nickname.trim(),
-        birthDate: profile.birthDate.split(/\s*\.\s*/).join('-'),
-        gender: profile.gender === 'female' ? 'FEMALE' : profile.gender === 'male' ? 'MALE' : null,
-      });
-      useAuthStore.getState().setTokens(result, signupSession.deviceId);
-      signup.setSignupSession(null);
+      await completeSignupFromDraft();
       router.replace('/(auth)/welcome');
     } catch (error) {
       Alert.alert('가입 완료 실패', error instanceof Error ? error.message : '다시 시도해 주세요.');
