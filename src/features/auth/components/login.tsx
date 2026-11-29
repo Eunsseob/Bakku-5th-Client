@@ -26,14 +26,14 @@ export default function Login() {
     const signup = useSignupStore.getState();
     if (signupToken) {
       signup.reset();
-      signup.setSignupSession({ signupToken, deviceId });
+      signup.setSignupSession({ signupToken, deviceId, provider });
       useAuthStore.getState().clear();
       router.push('/(auth)/terms');
       return;
     }
     if (accessToken && refreshToken) {
       signup.reset();
-      useAuthStore.getState().setTokens({ accessToken, refreshToken }, deviceId);
+      useAuthStore.getState().setTokens({ accessToken, refreshToken }, deviceId, provider);
       enterMainAfterAuth();
       return;
     }
