@@ -1,6 +1,7 @@
 import type { CompletionState } from '@/features/completion/review/types';
 
 import type { LeaveImpact } from '../api/chatApi';
+import type { AppointmentButton } from '../api/exchangeApi';
 
 /** 교환글 진행 상태. deleted: 삭제된 글 */
 export type ExchangeStatus = 'available' | 'reserved' | 'completed' | 'deleted';
@@ -65,9 +66,9 @@ export type AppointmentDraft = {
  * 약속 제안 카드 상태 (BDS Chatbubble/reserve).
  * pending: 받는 쪽은 [제안 취소] [수락하기], 보낸 쪽은 [약속 취소]
  * accepted: 카드가 '약속 확정' 카드로 바뀐다
- * rejected: 거절된 제안 · withdrawn: 철회 · 만료 · 취소된 제안 (누를 수 없는 버튼)
+ * rejected: 거절된 제안 · withdrawn: 철회 · 만료된 제안 · canceled: 확정 뒤 취소된 약속 (누를 수 없는 버튼)
  */
-export type ProposalState = 'pending' | 'accepted' | 'rejected' | 'withdrawn';
+export type ProposalState = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'canceled';
 
 export type ChatMessage =
   | (MessageBase & { type: 'text'; text: string })
@@ -116,6 +117,8 @@ export type ChatRoomDetail = {
     exchangeId: number;
     notificationEnabled: boolean;
     leaveImpact: LeaveImpact;
+    /** + 메뉴의 약속 항목 */
+    appointmentButton: AppointmentButton;
     /** 입력창 대신 보여줄 안내. 입력 가능하면 null */
     inputDisabledMessage: string | null;
   };

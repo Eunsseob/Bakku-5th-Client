@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 
 import { USE_MOCK_CHAT } from '@/constants/chat';
 import { type AppointmentResponse, getAppointment } from '@/features/completion/review';
@@ -16,6 +16,7 @@ import {
 } from '../api/chatApi';
 import {
   acceptAppointment,
+  cancelAppointment,
   getCurrentAppointment,
   getExchange,
   proposeAppointment,
@@ -32,11 +33,16 @@ const POLL_MS = 5_000;
 /** CH-3 최근 메시지 최대 100개. 이전 메시지 더 보기(nextCursor)는 나중에 붙인다 */
 const MESSAGE_PAGE = 100;
 
+type ChatRoomOptions = {
+  /** 방을 보는 동안 상대가 확정된 약속을 취소했을 때 (서버 방만) */
+  onPartnerCancel?: () => void;
+};
+
 /**
  * E 채팅·약속 채팅방. 서버(CH-2 · CH-3 + 교환 E-2 · A-3 · 카드별 A-2) 또는 목업(useChatStore).
  * 화면은 어느 쪽이든 같은 ChatRoomDetail 과 같은 동작을 쓴다.
  */
-export function useChatRoom(roomId: string) {
+export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions = {}) {
   const queryClient = useQueryClient();
   const mockRoom = useChatStore((state) => state.rooms[roomId]);
 
@@ -65,6 +71,8 @@ export function useChatRoom(roomId: string) {
     queryKey: exchangeKeys.current(exchangeId ?? 0),
     queryFn: () => getCurrentAppointment(exchangeId as number),
     enabled: enabled && exchangeId !== undefined,
+    // 확정된 약속은 상대가 새 메시지 없이 취소할 수도 있어서, 소켓이 붙기 전까지 함께 다시 읽는다
+    refetchInterval: ({ state }) => (state.data?.status === 'CONFIRMED' ? POLL_MS : false),
   });
 
   const messages = messagesQuery.data?.content;
@@ -127,6 +135,32 @@ export function useChatRoom(roomId: string) {
         readRef.current = 0;
       });
   }, [enabled, lastMessageId, myLastRead, chatRoomId, queryClient]);
+
+  // 확정된 약속이 없어지면: 카드와 방 정보를 다시 읽고, 상대가 취소했으면 알린다
+  const current = currentQuery.data;
+  const partnerId = roomQuery.data?.counterpart.userId;
+  const confirmedId = current?.status === 'CONFIRMED' ? current.id : undefined;
+  const confirmedRef = useRef<number | undefined>(undefined);
+  const notifyPartnerCancel = useEffectEvent(() => onPartnerCancel?.());
+  useEffect(() => {
+    if (!enabled || current === undefined || partnerId === undefined) return;
+    const endedId = confirmedRef.current;
+    confirmedRef.current = confirmedId;
+    if (endedId === undefined || endedId === confirmedId) return;
+
+    queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
+    queryClient.invalidateQueries({ queryKey: exchangeKeys.all });
+    queryClient.invalidateQueries({ queryKey: exchangeKeys.appointments });
+    getAppointment(endedId)
+      .then((ended) => {
+        if (ended.status === 'CANCELED' && ended.canceledByUserId === partnerId) {
+          notifyPartnerCancel();
+        }
+      })
+      .catch(() => {
+        // 누가 취소했는지 확인하지 못하면 토스트만 띄우지 않는다 (카드는 위에서 다시 읽는다)
+      });
+  }, [enabled, current, confirmedId, partnerId, chatRoomId, queryClient]);
 
   const store = useChatStore.getState;
   const appointmentIdOf = (messageId: string) => {
@@ -201,6 +235,20 @@ export function useChatRoom(roomId: string) {
       const appointmentId = appointmentIdOf(messageId);
       if (appointmentId === undefined) return store().reject(roomId, messageId);
       await rejectAppointment(appointmentId);
+      await refreshCards();
+    },
+
+    /** A-8 확정된 약속 취소 */
+    cancel: async () => {
+      if (USE_MOCK_CHAT) return store().cancel(roomId);
+      if (confirmedId === undefined) throw new Error('확정된 약속을 확인할 수 없어요.');
+      try {
+        await cancelAppointment(confirmedId);
+      } catch (error) {
+        // 상대가 먼저 취소했거나 교환 확인이 시작됐을 수 있어서 지금 상태를 다시 읽는다
+        refreshCards();
+        throw error;
+      }
       await refreshCards();
     },
 

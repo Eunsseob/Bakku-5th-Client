@@ -10,6 +10,7 @@ import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThree
 import { ImageIcon } from 'phosphor-react-native/src/icons/Image';
 import { SirenIcon } from 'phosphor-react-native/src/icons/Siren';
 import { UserIcon } from 'phosphor-react-native/src/icons/User';
+import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -33,8 +34,10 @@ import {
 import { EmptyState, Icon, Modal, Toast, TopNavigation } from '@/shared/components';
 
 import type { LeaveImpact } from '../api/chatApi';
+import type { AppointmentButton } from '../api/exchangeApi';
 import { useChatRoom } from '../hooks/useChatRoom';
 import type { ChatRoomDetail } from '../types';
+import { appointmentButtonOf } from '../utils/appointmentButton';
 import { isDifferentDay } from '../utils/formatTime';
 import { AppointmentBanner } from './AppointmentCards';
 import { ChatInput } from './ChatInput';
@@ -63,17 +66,25 @@ const LEAVE_DESCRIPTION: Record<LeaveImpact, string> = {
   COMPLETE_EXCHANGE: '완료되지 않은 교환이 있어요.\n대화방을 나가면 교환 완료 처리돼요.',
 };
 
-/** E-3 + 메뉴. appointmentDisabled: 약속이 확정(예약중)됐거나, 교환이 끝났거나, 글이 삭제됐을 때 */
-function plusMenu(appointmentDisabled: boolean): SheetMenuOption[] {
-  return [
-    { key: 'photo', label: '사진 선택', icon: ImageIcon },
-    {
+/** E-3 + 메뉴. 약속이 확정되면 [약속 취소](E2-1), 교환 확인이 시작되면 사진 선택만(E6-1) */
+function plusMenu(button: AppointmentButton): SheetMenuOption[] {
+  const options: SheetMenuOption[] = [{ key: 'photo', label: '사진 선택', icon: ImageIcon }];
+  if (button === 'CANCEL') {
+    options.push({
+      key: 'cancelAppointment',
+      label: '약속 취소',
+      icon: XIcon,
+      destructive: true,
+    });
+  } else if (button !== 'NONE') {
+    options.push({
       key: 'appointment',
       label: '약속 잡기',
       icon: CalendarCheckIcon,
-      disabled: appointmentDisabled,
-    },
-  ];
+      disabled: button === 'PROPOSE_DISABLED',
+    });
+  }
+  return options;
 }
 
 /** E-2-4 채팅방 옵션 (CH-6 알림 · RP-1 신고 · BL-1 차단 · CH-7 나가기) */
@@ -133,7 +144,11 @@ function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
 
 export function ChatRoomScreen({ roomId }: { roomId: string }) {
   const insets = useSafeAreaInsets();
-  const chat = useChatRoom(roomId);
+  const [toast, setToast] = useState<string | null>(null);
+  const chat = useChatRoom(roomId, {
+    // E2-2-2
+    onPartnerCancel: () => setToast('상대방이 약속을 취소했어요'),
+  });
   const { room } = chat;
   const confirmExchange = useConfirmExchange();
 
@@ -142,13 +157,14 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
   const [roomMenuOpen, setRoomMenuOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
+  /** 확정된 약속 취소 확인 (E2-1-1) */
+  const [cancelOpen, setCancelOpen] = useState(false);
   /** 수락 확인 모달을 띄운 제안 카드 */
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
   /** 교환 확정 시트를 띄운 교환 완료 확인 카드 */
   const [completingId, setCompletingId] = useState<string | null>(null);
   /** 교환하지 못한 이유 시트(F-1-3)를 띄운 교환 완료 확인 카드 */
   const [failingId, setFailingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
@@ -270,6 +286,17 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
     }
   };
 
+  /** A-8 확정된 약속 취소. 카드가 '약속 취소됨' 으로 바뀌고 글은 다시 교환 가능 */
+  const cancelAppointment = async () => {
+    setCancelOpen(false);
+    try {
+      await chat.cancel();
+      setToast('약속을 취소했어요');
+    } catch {
+      showError();
+    }
+  };
+
   const leaveRoom = async () => {
     setLeaveOpen(false);
     try {
@@ -291,6 +318,8 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
         pickPhoto();
       } else if (key === 'appointment') {
         router.push({ pathname: '/chat/[id]/appointment', params: { id: room.id } });
+      } else if (key === 'cancelAppointment') {
+        setCancelOpen(true);
       }
     };
     // iOS 는 닫히는 중인 모달 위에 사진 선택창을 띄우지 못해서 시트가 닫힌 뒤 연다.
@@ -350,6 +379,12 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
                     onWithdrawProposal={(messageId) => {
                       Promise.resolve(chat.withdraw(messageId)).catch(showError);
                     }}
+                    onOpenAppointment={(messageId) =>
+                      router.push({
+                        pathname: '/chat/[id]/appointment-detail',
+                        params: { id: room.id, messageId },
+                      })
+                    }
                     onCompleteExchange={setCompletingId}
                     onCancelExchange={setFailingId}
                   />
@@ -358,7 +393,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
             })}
           </ScrollView>
           {toast ? (
-            <View pointerEvents="none" className="absolute inset-x-4 bottom-[21px]">
+            <View pointerEvents="none" className="absolute inset-x-2 bottom-2">
               <Toast title={toast} />
             </View>
           ) : null}
@@ -385,7 +420,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
 
       <SheetMenu
         visible={menuOpen}
-        options={plusMenu(room.post.status !== 'available')}
+        options={plusMenu(appointmentButtonOf(room))}
         onSelect={selectMenu}
         onClose={() => setMenuOpen(false)}
       />
@@ -403,6 +438,15 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
             setAcceptingId(null);
           },
         }}
+      />
+      {/* E2-1-1: 확정된 약속 취소 모달 */}
+      <Modal
+        visible={cancelOpen}
+        title="약속을 취소할까요?"
+        description={'약속이 취소되면 상대에게도 알림이 가요.\n취소한 약속은 되돌릴 수 없어요.'}
+        onRequestClose={() => setCancelOpen(false)}
+        secondary={{ label: '닫기', onPress: () => setCancelOpen(false) }}
+        primary={{ label: '약속 취소', onPress: cancelAppointment }}
       />
       {/* E-2-4 채팅방 옵션 */}
       <SheetMenu

@@ -23,6 +23,8 @@ type ChatState = {
   reject: (roomId: string, messageId: string) => void;
   /** 내가 보낸 제안 철회 */
   withdraw: (roomId: string, messageId: string) => void;
+  /** 확정된 약속 취소 → 카드가 '약속 취소됨'으로, 글은 다시 교환 가능 */
+  cancel: (roomId: string) => void;
   /**
    * F-1 교환 확인 결과 반영.
    * completed: 카드가 '교환에 성공했어요!' 로, 글은 교환 완료
@@ -114,6 +116,21 @@ export const useChatStore = create<ChatState>((set) => {
       update(roomId, (room) => {
         const result = settle(room, messageId, 'withdrawn');
         return result ? { ...room, messages: result.messages } : room;
+      }),
+
+    cancel: (roomId) =>
+      update(roomId, (room) => {
+        if (!room.appointment) return room;
+        return {
+          ...room,
+          post: { ...room.post, status: 'available' },
+          appointment: null,
+          messages: room.messages.map((item) =>
+            item.type === 'proposal' && item.state === 'accepted'
+              ? { ...item, state: 'canceled' }
+              : item,
+          ),
+        };
       }),
 
     resolveCompletion: (roomId, messageId, state) =>

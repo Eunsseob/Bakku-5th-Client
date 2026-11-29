@@ -105,13 +105,18 @@ function offerSummary(items: ExchangeItem[]) {
   return items.length === 1 ? items[0].name : `${items[0].name} 외 ${items.length - 1}개`;
 }
 
-export function toAppointment(appointment: AppointmentResponse): Appointment {
+/** requestItems: 약속의 물건에는 개봉 여부가 없어서 같은 첨부 아이템에서 가져온다 */
+export function toAppointment(
+  appointment: AppointmentResponse,
+  requestItems: ExchangeItem[],
+): Appointment {
   return {
     meetAt: appointment.scheduledAt ?? appointment.confirmedAt ?? appointment.createdAt,
     place: appointment.place?.name ?? '',
     items: appointment.items.map((item) => ({
       id: String(item.offeredItemId),
       name: item.name,
+      condition: requestItems.find(({ id }) => id === String(item.offeredItemId))?.condition,
       imageUrl: item.thumbnailUrl ?? undefined,
     })),
     isNow: appointment.timeType === 'NOW',
@@ -122,7 +127,8 @@ function toProposalState(status: AppointmentStatus): ProposalState {
   if (status === 'PROPOSED') return 'pending';
   if (status === 'CONFIRMED' || status === 'COMPLETED' || status === 'NOT_MET') return 'accepted';
   if (status === 'REJECTED' || status === 'AUTO_REJECTED') return 'rejected';
-  // WITHDRAWN · EXPIRED · CANCELED
+  if (status === 'CANCELED') return 'canceled';
+  // WITHDRAWN · EXPIRED
   return 'withdrawn';
 }
 
@@ -233,7 +239,7 @@ export function toChatRoomDetail({
               sentAt,
               sender: 'other',
               type: 'completion',
-              appointment: toAppointment(appointment),
+              appointment: toAppointment(appointment, requestItems),
               state: toCompletionState(appointment.confirmation),
               appointmentId: targetId,
             },
@@ -246,9 +252,9 @@ export function toChatRoomDetail({
             sentAt,
             sender: senderOf(appointment.proposerUserId),
             type: 'proposal',
-            appointment: toAppointment(appointment),
+            appointment: toAppointment(appointment, requestItems),
             state:
-              cardType === 'APPOINTMENT_CONFIRMED'
+              cardType === 'APPOINTMENT_CONFIRMED' && appointment.status !== 'CANCELED'
                 ? 'accepted'
                 : toProposalState(appointment.status),
             appointmentId: targetId,
@@ -275,12 +281,13 @@ export function toChatRoomDetail({
     },
     requestItems,
     messages: chat,
-    appointment: current?.status === 'CONFIRMED' ? toAppointment(current) : null,
+    appointment: current?.status === 'CONFIRMED' ? toAppointment(current, requestItems) : null,
     remote: {
       chatRoomId: room.chatRoomId,
       exchangeId: room.exchangeId,
       notificationEnabled: room.notificationEnabled,
       leaveImpact: room.leaveImpact,
+      appointmentButton: exchange?.appointmentButton ?? 'PROPOSE_DISABLED',
       inputDisabledMessage: toInputDisabledMessage(room),
     },
   };

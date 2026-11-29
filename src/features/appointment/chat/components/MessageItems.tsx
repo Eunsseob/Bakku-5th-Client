@@ -101,6 +101,8 @@ type MessageItemProps = {
   onRejectProposal?: (messageId: string) => void;
   /** 내가 보낸 제안 [약속 취소] (A-6 철회) */
   onWithdrawProposal?: (messageId: string) => void;
+  /** '약속 확정' 카드 → 약속 상세(E-1) */
+  onOpenAppointment?: (messageId: string) => void;
   /** F-1 [무사히 교환했어요] */
   onCompleteExchange?: (messageId: string) => void;
   /** F-1 [교환하지 못했어요] */
@@ -113,6 +115,7 @@ export function MessageItem({
   onAcceptProposal,
   onRejectProposal,
   onWithdrawProposal,
+  onOpenAppointment,
   onCompleteExchange,
   onCancelExchange,
 }: MessageItemProps) {
@@ -152,6 +155,7 @@ export function MessageItem({
           onAccept={() => onAcceptProposal?.(message.id)}
           onReject={() => onRejectProposal?.(message.id)}
           onWithdraw={() => onWithdrawProposal?.(message.id)}
+          onOpenDetail={() => onOpenAppointment?.(message.id)}
         />
       </Row>
     );
