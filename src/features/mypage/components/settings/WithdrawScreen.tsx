@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { clearSessionAndReturnToLogin } from '@/features/auth/utils/logout';
+import { unlinkSocialAccount } from '@/features/auth/utils/unlinkSocialAccount';
+import { useAuthStore } from '@/shared/api/useAuthStore';
 import {
   ActionArea,
   Checkbox,
@@ -51,9 +53,12 @@ export function WithdrawScreen() {
   const [agreed, setAgreed] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  // TODO: 명세상 카카오 · 네이버 연결 끊기(SDK)를 먼저 해야 한다. 로그인한 소셜 종류를 저장하게 되면 붙인다
+  // MB-6: 카카오 · 네이버 연결 끊기(SDK)를 먼저 하고 탈퇴 API 를 부른다
   const leave = useMutation({
-    mutationFn: () => withdraw(reason),
+    mutationFn: async () => {
+      await unlinkSocialAccount(useAuthStore.getState().provider);
+      return withdraw(reason);
+    },
     onSuccess: clearSessionAndReturnToLogin,
     onError: () => {
       setConfirming(false);
