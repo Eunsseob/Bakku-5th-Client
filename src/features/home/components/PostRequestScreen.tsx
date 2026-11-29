@@ -1,6 +1,14 @@
 import { uploadPostImages } from '@/features/post-create/api/createPost';
 import PhotoSelection from '@/features/post-create/components/PhotoSelection';
-import { Button, Chip, Icon, Modal, TextField, Thumbnail, TopNavigation } from '@/shared/components';
+import {
+  Button,
+  Chip,
+  Icon,
+  Modal,
+  TextField,
+  Thumbnail,
+  TopNavigation,
+} from '@/shared/components';
 import { useKeyboardGapForLastField } from '@/shared/hooks/useKeyboardGapForLastField';
 import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
