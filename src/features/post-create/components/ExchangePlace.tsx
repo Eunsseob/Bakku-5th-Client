@@ -192,8 +192,8 @@ export default function ExchangePlace(props: ExchangePlaceProps) {
             ? '게시물 올리는 중...'
             : props.editing
             ? props.submitting
-              ? '저장 중…'
-              : '저장'
+              ? '수정 중…'
+              : '수정하기'
             : props.submitting
               ? '등록 중…'
               : '작성 완료'}
