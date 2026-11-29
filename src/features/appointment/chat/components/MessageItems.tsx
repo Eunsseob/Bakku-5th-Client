@@ -99,7 +99,7 @@ type MessageItemProps = {
   onRequestItemPress?: (item: ExchangeItem) => void;
   onAcceptProposal?: (messageId: string) => void;
   onRejectProposal?: (messageId: string) => void;
-  /** 내가 보낸 제안 [약속 취소] (A-6 철회) */
+  /** 내가 보낸 제안 [제안 취소] (A-6 철회) */
   onWithdrawProposal?: (messageId: string) => void;
   /** '약속 확정' 카드 → 약속 상세(E-1) */
   onOpenAppointment?: (messageId: string) => void;
@@ -120,6 +120,17 @@ export function MessageItem({
   onCancelExchange,
 }: MessageItemProps) {
   const mine = message.sender === 'me';
+
+  if (message.type === 'system' && message.boxed) {
+    // BDS Chat divider state=out (E6-3): surface/deeper 칸 r8 · 안쪽 16·4, label/sm
+    return (
+      <View className="self-center rounded-8 bg-surface-deeper px-4 py-1">
+        <Text className="text-center font-sans text-label-sm font-normal text-object-assistive">
+          {message.text}
+        </Text>
+      </View>
+    );
+  }
 
   if (message.type === 'system') {
     // 서버 시스템 메시지 · 따로 그릴 카드가 없는 카드: 가운데 회색 안내

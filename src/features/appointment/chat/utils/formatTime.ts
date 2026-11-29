@@ -42,7 +42,7 @@ export function isDifferentDay(a: string, b: string) {
   return !isSameDay(new Date(a), new Date(b));
 }
 
-/** 채팅 목록 시각: 방금 / 12분 전 / 1시간 전 / 오후 7:32 / 10월 24일 / 2025.3.2 */
+/** 채팅 목록 시각: 방금 / 12분 전 / 1시간 전 / 오후 7:32 / 어제 / 10월 24일 / 2025.3.2 */
 export function formatListTime(value: string, now = new Date()) {
   const date = new Date(value);
   const diff = now.getTime() - date.getTime();
@@ -52,6 +52,9 @@ export function formatListTime(value: string, now = new Date()) {
   if (isSameDay(date, now)) {
     return diff < 3 * HOUR ? `${Math.floor(diff / HOUR)}시간 전` : formatClock(date);
   }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameDay(date, yesterday)) return '어제';
   if (date.getFullYear() === now.getFullYear()) {
     return `${date.getMonth() + 1}월 ${date.getDate()}일`;
   }

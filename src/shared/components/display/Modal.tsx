@@ -10,12 +10,17 @@ type ModalAction = {
   onPress: () => void;
 };
 
+type ModalPrimaryAction = ModalAction & {
+  /** 나가기처럼 되돌릴 수 없는 동작이면 빨간 버튼 */
+  destructive?: boolean;
+};
+
 type ModalProps = {
   visible: boolean;
   title?: string;
   description?: string;
   /** 진한 버튼 */
-  primary: ModalAction;
+  primary: ModalPrimaryAction;
   /** 회색 버튼 */
   secondary?: ModalAction;
   buttonLayout?: ModalButtonLayout;
@@ -36,7 +41,8 @@ export function Modal({
 
   const primaryButton = (
     <Button
-      hierarchy="primary"
+      hierarchy={primary.destructive ? 'accent' : 'primary'}
+      feedback={primary.destructive ? 'destructive' : 'normal'}
       size="md"
       onPress={primary.onPress}
       className={vertical ? 'self-stretch' : 'flex-1'}

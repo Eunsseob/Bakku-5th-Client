@@ -6,6 +6,9 @@ import type { AppointmentButton } from '../api/exchangeApi';
 /** 교환글 진행 상태. deleted: 삭제된 글 */
 export type ExchangeStatus = 'available' | 'reserved' | 'completed' | 'deleted';
 
+/** 채팅 목록의 상태 필터 (E-1). 없으면 전체 */
+export type RoomStatusFilter = Extract<ExchangeStatus, 'reserved' | 'completed'>;
+
 /** 물건 상태 */
 export type ItemCondition = 'sealed' | 'opened';
 
@@ -64,9 +67,9 @@ export type AppointmentDraft = {
 
 /**
  * 약속 제안 카드 상태 (BDS Chatbubble/reserve).
- * pending: 받는 쪽은 [제안 취소] [수락하기], 보낸 쪽은 [약속 취소]
+ * pending: 받는 쪽은 [제안 취소] [수락하기], 보낸 쪽은 [제안 취소]
  * accepted: 카드가 '약속 확정' 카드로 바뀐다
- * rejected: 거절된 제안 · withdrawn: 철회 · 만료된 제안 · canceled: 확정 뒤 취소된 약속 (누를 수 없는 버튼)
+ * rejected: 거절된 제안 · withdrawn: 철회 · 만료 · 자동 취소된 제안 · canceled: 확정 뒤 취소된 약속 (누를 수 없는 버튼)
  */
 export type ProposalState = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'canceled';
 
@@ -74,8 +77,8 @@ export type ChatMessage =
   | (MessageBase & { type: 'text'; text: string })
   | (MessageBase & { type: 'image'; uri: string })
   | (MessageBase & { type: 'request'; items: ExchangeItem[] })
-  /** 서버 시스템 메시지 (가운데 회색 안내) */
-  | (MessageBase & { type: 'system'; text: string })
+  /** 서버 시스템 메시지 (가운데 회색 안내). boxed: 상대가 나갔을 때처럼 회색 칸 안에 (E6-3) */
+  | (MessageBase & { type: 'system'; text: string; boxed?: boolean })
   | (MessageBase & {
       type: 'proposal';
       appointment: Appointment;

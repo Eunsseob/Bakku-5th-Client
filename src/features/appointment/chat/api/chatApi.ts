@@ -12,6 +12,12 @@ export type CursorPage<T> = {
   hasNext: boolean;
 };
 
+/** CH-1 채팅 목록 */
+export type ChatRoomPage = CursorPage<ChatRoomSummaryResponse> & {
+  /** 안 읽은 메시지 수 합계 (채팅 탭 배지). 필터 · 페이지와 상관없이 전체 기준 */
+  totalUnreadCount: number;
+};
+
 export type ChatPostStatus = 'AVAILABLE' | 'RESERVED' | 'COMPLETED' | 'DELETED';
 
 /** CH-1 채팅 목록 항목 */
@@ -117,11 +123,16 @@ export type LeaveChatRoomResponse = {
 
 const roomUrl = (chatRoomId: number) => `/v1/chat-rooms/${chatRoomId}`;
 
-/** CH-1 채팅 목록 (최근 메시지 시각 내림차순). direction 을 생략하면 전체 */
+/** CH-1 채팅 목록 (최근 메시지 시각 내림차순). status · direction 은 함께 적용되고, 생략하면 전체 */
 export function getChatRooms(
-  params: { direction?: 'RECEIVED' | 'SENT'; cursor?: string; size?: number } = {},
+  params: {
+    status?: 'RESERVED' | 'COMPLETED';
+    direction?: 'RECEIVED' | 'SENT';
+    cursor?: string;
+    size?: number;
+  } = {},
 ) {
-  return apiData<CursorPage<ChatRoomSummaryResponse>>({
+  return apiData<ChatRoomPage>({
     method: 'GET',
     url: '/v1/members/me/chat-rooms',
     params,

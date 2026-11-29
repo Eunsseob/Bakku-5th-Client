@@ -20,7 +20,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { semantic } from '@/design-tokens';
 import {
@@ -40,7 +39,7 @@ import type { ChatRoomDetail } from '../types';
 import { appointmentButtonOf } from '../utils/appointmentButton';
 import { isDifferentDay } from '../utils/formatTime';
 import { AppointmentBanner } from './AppointmentCards';
-import { ChatInput } from './ChatInput';
+import { ChatInput, ChatInputNotice } from './ChatInput';
 import { DateDivider, MessageItem } from './MessageItems';
 import { SheetMenu, type SheetMenuOption } from './SheetMenu';
 import { ExchangeStatusBadge } from './StatusBadges';
@@ -56,14 +55,46 @@ const TOAST_MS = 3000;
 /** 서버 요청이 실패했을 때 */
 const RETRY_MESSAGE = '잠시 후 다시 시도해 주세요';
 
+type ToastMessage = { title: string; description?: string };
+
+/** E4-1-2 · E4-1-3 채팅방 알림 끄기 · 켜기 */
+const NOTIFICATION_TOAST = {
+  off: {
+    title: '이 채팅방의 알림을 받지 않아요',
+    description: '약속, 교환 요청 알림도 오지 않으니 주의하세요',
+  },
+  on: {
+    title: '채팅 알림을 받아요',
+    description: '약속, 교환 요청 알림을 함께 받을 수 있어요',
+  },
+} satisfies Record<string, ToastMessage>;
+
 /** CH-7 나가기 확인 팝업: CH-2 leaveImpact 로 고른다 */
-const LEAVE_DESCRIPTION: Record<LeaveImpact, string> = {
-  NONE: '나간 채팅방은 다시 들어올 수 없어요.',
-  UNILATERAL_CANCEL: '나가면 확정된 약속이 취소돼요. 나간 채팅방은 다시 들어올 수 없어요.',
-  UNILATERAL_CANCEL_IMMINENT:
-    '약속이 얼마 남지 않아 지금 나가면 매너 지표에 반영돼요. 나간 채팅방은 다시 들어올 수 없어요.',
+const LEAVE_MODAL: Record<
+  LeaveImpact,
+  { title: string; description: string; destructive?: boolean }
+> = {
+  // E4-1-4 나가기 모달
+  NONE: {
+    title: '대화방을 나갈까요?',
+    description: '대화방을 나가면 다시 들어올 수 없어요',
+    destructive: true,
+  },
+  // TODO: 확정된 약속이 있을 때는 E3-1-3 과 E4-1-5 가 서로 달라서 디자인이 정해지면 맞춘다
+  UNILATERAL_CANCEL: {
+    title: '채팅방을 나갈까요?',
+    description: '나가면 확정된 약속이 취소돼요. 나간 채팅방은 다시 들어올 수 없어요.',
+  },
+  UNILATERAL_CANCEL_IMMINENT: {
+    title: '채팅방을 나갈까요?',
+    description:
+      '약속이 얼마 남지 않아 지금 나가면 매너 지표에 반영돼요. 나간 채팅방은 다시 들어올 수 없어요.',
+  },
   // E6-2 교환 확인 메시지-나가기 모달
-  COMPLETE_EXCHANGE: '완료되지 않은 교환이 있어요.\n대화방을 나가면 교환 완료 처리돼요.',
+  COMPLETE_EXCHANGE: {
+    title: '대화방을 나갈까요?',
+    description: '완료되지 않은 교환이 있어요.\n대화방을 나가면 교환 완료 처리돼요.',
+  },
 };
 
 /** E-3 + 메뉴. 약속이 확정되면 [약속 취소](E2-1), 교환 확인이 시작되면 사진 선택만(E6-1) */
@@ -143,11 +174,10 @@ function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
 }
 
 export function ChatRoomScreen({ roomId }: { roomId: string }) {
-  const insets = useSafeAreaInsets();
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const chat = useChatRoom(roomId, {
     // E2-2-2
-    onPartnerCancel: () => setToast('상대방이 약속을 취소했어요'),
+    onPartnerCancel: () => setToast({ title: '상대방이 약속을 취소했어요' }),
   });
   const { room } = chat;
   const confirmExchange = useConfirmExchange();
@@ -191,7 +221,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
     );
   }
 
-  const showError = () => setToast(RETRY_MESSAGE);
+  const showError = () => setToast({ title: RETRY_MESSAGE });
 
   const pickPhoto = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -199,7 +229,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0] && !chat.sendImage(result.assets[0].uri)) {
-      setToast('사진 보내기는 준비 중이에요');
+      setToast({ title: '사진 보내기는 준비 중이에요' });
     }
   };
 
@@ -207,11 +237,12 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
   const applyResult = (messageId: string, { state, byPartner }: ConfirmResult) => {
     chat.resolveCompletion(messageId, state);
     if (!byPartner) return;
-    setToast(
-      state === 'completed'
-        ? "상대가 먼저 '무사히 교환했어요'로 답해 완료됐어요"
-        : "상대가 먼저 '교환하지 못했어요'로 답해 취소됐어요",
-    );
+    setToast({
+      title:
+        state === 'completed'
+          ? "상대가 먼저 '무사히 교환했어요'로 답해 완료됐어요"
+          : "상대가 먼저 '교환하지 못했어요'로 답해 취소됐어요",
+    });
   };
 
   /** F-1 교환 확인 응답. 서버 약속 ID 가 없는 목업 방은 화면에서만 바꾼다 */
@@ -265,11 +296,13 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
     }
     if (key === 'report') {
       // TODO: 공통 신고 화면(RP-1 사유 선택)이 나오면 연결한다
-      setToast('신고하기는 준비 중이에요');
+      setToast({ title: '신고하기는 준비 중이에요' });
       return;
     }
+    const turnOn = key === 'notificationOn';
     try {
-      await chat.setNotification(key === 'notificationOn');
+      await chat.setNotification(turnOn);
+      setToast(turnOn ? NOTIFICATION_TOAST.on : NOTIFICATION_TOAST.off);
     } catch {
       showError();
     }
@@ -291,7 +324,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
     setCancelOpen(false);
     try {
       await chat.cancel();
-      setToast('약속을 취소했어요');
+      setToast({ title: '약속을 취소했어요' });
     } catch {
       showError();
     }
@@ -309,7 +342,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
 
   const notificationEnabled = room.remote?.notificationEnabled ?? true;
   const inputDisabledMessage = room.remote?.inputDisabledMessage;
-  const leaveImpact = room.remote?.leaveImpact ?? 'NONE';
+  const leaveModal = LEAVE_MODAL[room.remote?.leaveImpact ?? 'NONE'];
 
   const selectMenu = (key: string) => {
     setMenuOpen(false);
@@ -362,7 +395,10 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
             className="flex-1"
             contentContainerClassName="gap-5 px-4 pb-4"
             keyboardDismissMode="interactive"
-            onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+            // Android 는 늘어난 높이가 화면에 반영되기 전에 스크롤 명령을 실행하기도 해서 한 프레임 뒤에 내린다
+            onContentSizeChange={() =>
+              requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }))
+            }
           >
             {room.messages.map((message, index) => {
               const previous = room.messages[index - 1];
@@ -394,20 +430,13 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
           </ScrollView>
           {toast ? (
             <View pointerEvents="none" className="absolute inset-x-2 bottom-2">
-              <Toast title={toast} />
+              <Toast title={toast.title} description={toast.description} />
             </View>
           ) : null}
         </View>
         {inputDisabledMessage ? (
           // CH-2 inputDisabledReason: 입력창 대신 안내
-          <View
-            className="bg-surface-standard px-4 pt-3"
-            style={{ paddingBottom: insets.bottom + 12 }}
-          >
-            <Text className="text-center font-sans text-label-md font-normal text-object-alternative">
-              {inputDisabledMessage}
-            </Text>
-          </View>
+          <ChatInputNotice message={inputDisabledMessage} />
         ) : (
           <ChatInput
             onSend={(text) => {
@@ -455,22 +484,26 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
         onSelect={selectRoomMenu}
         onClose={() => setRoomMenuOpen(false)}
       />
-      {/* BL-1 차단 확인 */}
+      {/* E4-1-1 차단하기 모달 (BL-1) */}
       <Modal
         visible={blockOpen}
-        title={`${room.partner.nickname}님을 차단할까요?`}
-        description="차단하면 서로의 글과 채팅이 보이지 않고, 예약중인 약속은 취소돼요."
+        title="상대방을 차단할까요?"
+        description="차단하면 서로의 게시글을 볼 수 없고, 채팅을 주고 받을 수 없어요."
         onRequestClose={() => setBlockOpen(false)}
         secondary={{ label: '취소', onPress: () => setBlockOpen(false) }}
         primary={{ label: '차단하기', onPress: blockPartner }}
       />
       <Modal
         visible={leaveOpen}
-        title={leaveImpact === 'COMPLETE_EXCHANGE' ? '대화방을 나갈까요?' : '채팅방을 나갈까요?'}
-        description={LEAVE_DESCRIPTION[leaveImpact]}
+        title={leaveModal.title}
+        description={leaveModal.description}
         onRequestClose={() => setLeaveOpen(false)}
         secondary={{ label: '취소', onPress: () => setLeaveOpen(false) }}
-        primary={{ label: '나가기', onPress: leaveRoom }}
+        primary={{
+          label: '나가기',
+          onPress: leaveRoom,
+          destructive: leaveModal.destructive,
+        }}
       />
       {/* F-1: 교환 확정 시트 */}
       <CompleteConfirmSheet

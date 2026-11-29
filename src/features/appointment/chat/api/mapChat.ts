@@ -28,8 +28,8 @@ import type { ExchangeResponse, OfferedItemResponse } from './exchangeApi';
 
 const INPUT_DISABLED_MESSAGE: Record<InputDisabledReason, string> = {
   OTHER_EXCHANGE_COMPLETED: '다른 사람과 교환이 완료되어 대화할 수 없어요',
-  COUNTERPART_LEFT: '상대가 채팅방을 나갔어요',
-  BLOCKED: '차단한 상대와는 대화할 수 없어요',
+  COUNTERPART_LEFT: '상대방이 대화방을 나갔어요',
+  BLOCKED: '대화할 수 없는 상대에요',
   COUNTERPART_WITHDRAWN: '탈퇴한 사용자와는 대화할 수 없어요',
   COUNTERPART_RESTRICTED: '지금은 대화할 수 없는 상태에요',
   // TODO: Figma E5-5 는 'N월 N일까지' 를 함께 보여준다. CH-2 에는 해제 날짜가 없어 MB-2 restrictedUntil 이 오면 붙인다
@@ -126,9 +126,9 @@ export function toAppointment(
 function toProposalState(status: AppointmentStatus): ProposalState {
   if (status === 'PROPOSED') return 'pending';
   if (status === 'CONFIRMED' || status === 'COMPLETED' || status === 'NOT_MET') return 'accepted';
-  if (status === 'REJECTED' || status === 'AUTO_REJECTED') return 'rejected';
+  if (status === 'REJECTED') return 'rejected';
   if (status === 'CANCELED') return 'canceled';
-  // WITHDRAWN · EXPIRED
+  // WITHDRAWN · EXPIRED · AUTO_REJECTED (다른 제안이 수락돼 자동으로 취소된 제안)
   return 'withdrawn';
 }
 
@@ -213,7 +213,16 @@ export function toChatRoomDetail({
           },
         ];
       case 'SYSTEM':
-        return [{ id, sentAt, sender: 'other', type: 'system', text: message.content.text }];
+        return [
+          {
+            id,
+            sentAt,
+            sender: 'other',
+            type: 'system',
+            text: message.content.text,
+            boxed: message.content.code === 'COUNTERPART_LEFT',
+          },
+        ];
       case 'CARD': {
         const { cardType, targetId } = message.content;
         if (cardType === 'EXCHANGE_ITEMS') {

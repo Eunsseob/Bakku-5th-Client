@@ -1,48 +1,36 @@
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 
 import { EmptyState, TopNavigation, type TopNavigationTab } from '@/shared/components';
 
 import { useChatRooms } from '../hooks/useChatRooms';
-import type { ExchangeStatus } from '../types';
+import type { RequestDirection, RoomStatusFilter } from '../types';
 import { ChatListItem } from './ChatListItem';
 import { SheetMenu } from './SheetMenu';
 
 // E-1 채팅 목록 · E-1-1 비어있음
 
-type Filter = 'all' | 'status' | 'received' | 'sent';
+/** 상태 시트의 '전체' */
+const ALL = 'all';
 
-const STATUS_OPTIONS: { key: ExchangeStatus; label: string }[] = [
-  { key: 'available', label: '교환 가능' },
+const STATUS_OPTIONS: { key: RoomStatusFilter | typeof ALL; label: string }[] = [
+  { key: ALL, label: '전체' },
   { key: 'reserved', label: '예약중' },
-  { key: 'completed', label: '교환 완료' },
+  { key: 'completed', label: '교환완료' },
 ];
 
 export function ChatListScreen() {
-  const [filter, setFilter] = useState<Filter>('all');
-  // 받은 · 보낸 요청은 서버(CH-1 direction)가 걸러 준다
-  const direction = filter === 'received' || filter === 'sent' ? filter : undefined;
-  const { rooms, isLoading, isError, refetch } = useChatRooms(direction);
-  const [status, setStatus] = useState<ExchangeStatus | null>(null);
+  // 상태와 받은 · 보낸 요청은 함께 적용되고, 서버(CH-1 status · direction)가 걸러 준다
+  const [status, setStatus] = useState<RoomStatusFilter>();
+  const [direction, setDirection] = useState<RequestDirection>();
+  const { rooms, isLoading, isError, refetch } = useChatRooms({ direction, status });
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
-
-  const visibleRooms = useMemo(() => {
-    if (filter === 'status' && status) {
-      return rooms.filter((room) => room.status === status);
-    }
-    return rooms;
-  }, [rooms, filter, status]);
 
   const statusLabel = STATUS_OPTIONS.find((option) => option.key === status)?.label;
   const tabs: TopNavigationTab[] = [
-    { key: 'all', label: '전체' },
-    {
-      key: 'status',
-      label: filter === 'status' && statusLabel ? statusLabel : '상태',
-      trailingIconVisible: true,
-    },
+    { key: 'status', label: statusLabel ?? '상태', trailingIconVisible: true },
     { key: 'received', label: '받은 요청' },
     { key: 'sent', label: '보낸 요청' },
   ];
@@ -52,7 +40,9 @@ export function ChatListScreen() {
       setStatusSheetOpen(true);
       return;
     }
-    setFilter(key as Filter);
+    // 켜진 받은 · 보낸 요청을 다시 누르면 꺼진다
+    const next = key as RequestDirection;
+    setDirection(direction === next ? undefined : next);
   };
 
   return (
@@ -62,7 +52,12 @@ export function ChatListScreen() {
         title="채팅"
         actions={[{ icon: BellIcon, accessibilityLabel: '알림', onPress: () => {} }]}
         // 목록이 비어도 탭은 보인다 (E-1-1). 결과가 없는 필터에서 다른 탭으로 돌아갈 수 있어야 한다
-        tabs={{ items: tabs, selectedKey: filter, onSelect: selectTab }}
+        // [상태] 는 늘 선택된 모양이다 (처음에는 전체)
+        tabs={{
+          items: tabs,
+          selectedKey: direction ? ['status', direction] : 'status',
+          onSelect: selectTab,
+        }}
       />
       {isError ? (
         <View className="flex-1 justify-center">
@@ -71,7 +66,7 @@ export function ChatListScreen() {
             action={{ label: '다시 시도', onPress: () => refetch() }}
           />
         </View>
-      ) : isLoading ? null : rooms.length === 0 && !direction ? (
+      ) : isLoading ? null : rooms.length === 0 && !direction && !status ? (
         // E-1-1 채팅 목록-비어있음: BDS Empty state
         <View className="flex-1 justify-center">
           <EmptyState
@@ -82,7 +77,7 @@ export function ChatListScreen() {
         </View>
       ) : (
         <FlatList
-          data={visibleRooms}
+          data={rooms}
           keyExtractor={(room) => room.id}
           // E-1: 좌우 16 · 위 22 · 줄 사이 16
           contentContainerClassName="px-4 pb-4 pt-[22px]"
@@ -104,10 +99,9 @@ export function ChatListScreen() {
         visible={statusSheetOpen}
         title="상태"
         options={STATUS_OPTIONS}
-        selectedKey={filter === 'status' ? (status ?? undefined) : undefined}
+        selectedKey={status ?? ALL}
         onSelect={(key) => {
-          setStatus(key as ExchangeStatus);
-          setFilter('status');
+          setStatus(key === ALL ? undefined : (key as RoomStatusFilter));
           setStatusSheetOpen(false);
         }}
         onClose={() => setStatusSheetOpen(false)}
