@@ -22,6 +22,7 @@ import {
 import { useSignupStore } from '@/features/auth/store/useSignupStore';
 import {
   formatBirthDate,
+  invalidNicknameCharactersMessage,
   validateBirthDate,
   validateNickname,
 } from '@/features/auth/utils/profileValidation';
@@ -31,11 +32,13 @@ import { enterMainAfterAuth } from '../utils/enterMainAfterAuth';
 import { requestNotificationPermission } from '../utils/requestNotificationPermission';
 
 const font = { fontFamily: 'Pretendard', includeFontPadding: false };
+const inputClassName = 'mt-3 h-[50px] rounded-lg px-[13px] text-[16px] text-[#232531]';
+const helperClassName = 'mt-[6px] text-[14px] leading-5 tracking-[-0.14px]';
 const inputStyle = { ...font, lineHeight: 26, paddingVertical: 0, borderWidth: 1 };
 
 function inputColors(focused: boolean, invalid: boolean) {
-  if (focused) return { borderColor: '#000419AA', backgroundColor: '#FFFFFF' };
   if (invalid) return { borderColor: '#EC0042', backgroundColor: '#FFF1EF' };
+  if (focused) return { borderColor: '#000419AA', backgroundColor: '#FFFFFF' };
   return { borderColor: '#00144831', backgroundColor: '#FFFFFF' };
 }
 
@@ -55,15 +58,16 @@ export default function Profile({ onBack }: ProfileProps) {
   const submitting = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const nickname = profile.nickname.trim();
-  const nicknameFormatError = validateNickname(nickname);
+  const nicknameFormatError = validateNickname(profile.nickname);
   const currentCheck = nicknameCheck?.nickname === nickname ? nicknameCheck : null;
   const nicknameError =
     nicknameFormatError ?? (currentCheck?.status === 'unavailable' ? currentCheck.message : null);
   const birthDateError = validateBirthDate(profile.birthDate);
   const showNicknameError =
-    focused !== 'nickname' &&
-    !!nicknameError &&
-    (touched.nickname || currentCheck?.status === 'unavailable');
+    nicknameError === invalidNicknameCharactersMessage ||
+    (focused !== 'nickname' &&
+      !!nicknameError &&
+      (touched.nickname || currentCheck?.status === 'unavailable'));
   const showBirthDateError = focused !== 'birthDate' && touched.birthDate && !!birthDateError;
 
   const finishSignup = useCallback(async () => {
@@ -188,10 +192,8 @@ export default function Profile({ onBack }: ProfileProps) {
               placeholderTextColor="#000A3161"
               value={profile.nickname}
               onChangeText={(value) => {
-                if (value.trim() !== nickname) {
-                  pendingContinue.current = false;
-                  setNicknameCheck(null);
-                }
+                if (value !== profile.nickname) pendingContinue.current = false;
+                if (value.trim() !== nickname) setNicknameCheck(null);
                 setProfile({ ...profile, nickname: value });
               }}
               onFocus={() => setFocused('nickname')}
@@ -203,13 +205,13 @@ export default function Profile({ onBack }: ProfileProps) {
               autoCorrect={false}
               returnKeyType="done"
               style={[inputStyle, inputColors(focused === 'nickname', showNicknameError)]}
-              className="mt-3 h-[50px] rounded-lg px-[13px] text-[16px] text-[#232531]"
+              className={inputClassName}
             />
             {showNicknameError && (
               <Text
                 accessibilityLiveRegion="polite"
                 style={font}
-                className="mt-[6px] text-[11px] leading-[15px] text-[#EC0042]"
+                className={`${helperClassName} text-[#EC0042]`}
               >
                 {nicknameError}
               </Text>
@@ -223,16 +225,16 @@ export default function Profile({ onBack }: ProfileProps) {
                   setNicknameRetry((attempt) => attempt + 1);
                 }}
                 style={font}
-                className="mt-[6px] text-[12px] leading-5 text-[#EC0042]"
+                className={`${helperClassName} text-[#EC0042]`}
               >
                 {currentCheck.message} 다시 확인
               </Text>
             )}
-            {currentCheck?.status === 'available' && (
+            {!nicknameFormatError && currentCheck?.status === 'available' && (
               <Text
                 accessibilityLiveRegion="polite"
                 style={font}
-                className="mt-[6px] text-[14px] leading-5 tracking-[-0.14px] text-[#00051E8D]"
+                className={`${helperClassName} text-[#00051E8D]`}
               >
                 사용할 수 있는 닉네임이에요
               </Text>
@@ -262,13 +264,13 @@ export default function Profile({ onBack }: ProfileProps) {
               }}
               returnKeyType="done"
               style={[inputStyle, inputColors(focused === 'birthDate', showBirthDateError)]}
-              className="mt-3 h-[50px] rounded-lg px-[13px] text-[16px] text-[#232531]"
+              className={inputClassName}
             />
             {showBirthDateError && (
               <Text
                 accessibilityLiveRegion="polite"
                 style={font}
-                className="mt-[6px] text-[11px] leading-[15px] text-[#EC0042]"
+                className={`${helperClassName} text-[#EC0042]`}
               >
                 {birthDateError}
               </Text>
