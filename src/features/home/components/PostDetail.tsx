@@ -69,33 +69,23 @@ function DetailDivider() {
   );
 }
 
-function DetailBadge({
-  children,
-  dark = false,
-  photo = false,
-}: {
-  children: string;
-  dark?: boolean;
-  photo?: boolean;
-}) {
+function DetailBadge({ children }: { children: string }) {
   return (
     <View
       style={{
-        height: photo ? 24 : 20,
+        height: 20,
         paddingHorizontal: 6,
         borderRadius: 4,
-        backgroundColor: dark ? (photo ? '#4A5565' : '#6A7282') : photo ? '#F9FAFB' : '#F3F4F6',
+        backgroundColor: '#F3F4F6',
         justifyContent: 'center',
-        borderWidth: photo && !dark ? 1 : 0,
-        borderColor: '#E5E7EB',
       }}
     >
       <Text
         className="font-sans"
         style={{
-          fontSize: photo ? 13 : 11,
-          lineHeight: photo ? 20 : 16,
-          color: dark ? '#FFFFFF' : photo ? '#6A7282' : '#4A5565',
+          fontSize: 11,
+          lineHeight: 16,
+          color: '#4A5565',
           includeFontPadding: false,
         }}
       >
@@ -337,7 +327,6 @@ export default function PostDetail() {
     }
   };
   const age = timeAgo(response.createdAt, now);
-  const remaining = Math.ceil(remainingMs / 60_000);
   const post = {
     ...response,
     photos,
@@ -349,13 +338,13 @@ export default function PostDetail() {
     location: response.place.name,
     locationDetail: response.place.memo,
     locationPoint: { latitude: response.place.lat, longitude: response.place.lng },
-    remaining: Math.max(0, remaining || 0),
   };
   const requestCount = post.requestCount;
   const isNow = post.nowExchange || !!post.nowExchangeEndsAt;
   const isOtherPost = !post.isMine;
   const activeNowExchange = isNow && remainingMs > 0;
-  const photoHeight = isOtherPost ? 300 : photoWidth;
+  const useSharedDetails = isOtherPost || isNow;
+  const photoHeight = useSharedDetails ? 300 : photoWidth;
   const authorName = post.author.nickname;
   const showAction = !post.isMine || requestCount > 0;
   const actionDisabled = !post.isMine && !post.chatRoomId && !post.canRequest;
@@ -368,7 +357,7 @@ export default function PostDetail() {
     if (Platform.OS !== 'ios') router.push({ pathname, params: { id } });
   };
   const actionLabel = post.isMine
-    ? `받은 요청 ${requestCount}개 보기`
+    ? `받은 교환 요청 ${requestCount}개 보기`
     : post.chatRoomId
       ? '채팅으로 이동'
       : post.canRequest
@@ -379,9 +368,7 @@ export default function PostDetail() {
       ? '교환 완료'
       : post.status === 'RESERVED'
         ? '예약 중'
-        : isNow && post.remaining <= 0
-          ? '교환 종료'
-          : '교환 가능';
+        : '교환 가능';
 
   return (
     <View
@@ -470,17 +457,6 @@ export default function PostDetail() {
               <Text className="font-sans text-[13px] text-[#99A1AF]">사진</Text>
             </View>
           )}
-          {!isOtherPost && (
-            <View
-              pointerEvents="none"
-              style={{ position: 'absolute', bottom: 12, left: 12, flexDirection: 'row', gap: 8 }}
-            >
-              <DetailBadge dark photo>
-                {isNow ? '지금 교환' : '일반 교환'}
-              </DetailBadge>
-              {post.wanted === '상관없음' && <DetailBadge photo>제시 가능</DetailBadge>}
-            </View>
-          )}
           {!!post.photos?.length && (
             <View
               pointerEvents="none"
@@ -488,10 +464,10 @@ export default function PostDetail() {
                 position: 'absolute',
                 right: 12,
                 bottom: 12,
-                minWidth: isOtherPost ? 41 : 45,
+                minWidth: useSharedDetails ? 41 : 45,
                 height: 24,
                 borderRadius: 12,
-                backgroundColor: isOtherPost ? '#000A3161' : 'rgba(0,0,0,0.4)',
+                backgroundColor: useSharedDetails ? '#000A3161' : 'rgba(0,0,0,0.4)',
                 alignItems: 'center',
                 justifyContent: 'center',
                 paddingHorizontal: 10,
@@ -506,14 +482,14 @@ export default function PostDetail() {
                   includeFontPadding: false,
                 }}
               >
-                {isOtherPost
+                {useSharedDetails
                   ? `${Math.min(photoIndex + 1, post.photos.length)}/${post.photos.length}`
                   : `${Math.min(photoIndex + 1, post.photos.length)} / ${post.photos.length}`}
               </Text>
             </View>
           )}
         </View>
-        {isOtherPost ? (
+        {useSharedDetails ? (
           <OtherPostDetails
             post={response}
             category={post.category}
@@ -565,11 +541,6 @@ export default function PostDetail() {
                   minHeight: 20,
                 }}
               >
-                {isNow && (
-                  <DetailBadge dark>
-                    {post.remaining > 0 ? `${post.remaining}분 남음` : '교환 마감'}
-                  </DetailBadge>
-                )}
                 <DetailBadge>{statusLabel}</DetailBadge>
                 <Text
                   className="font-sans"
@@ -810,8 +781,8 @@ export default function PostDetail() {
           style={{
             backgroundColor: '#FFFFFF',
             paddingHorizontal: 16,
-            paddingTop: isOtherPost ? 10 : 12,
-            paddingBottom: isOtherPost ? 10 + Math.max(34, insets.bottom) : 8 + insets.bottom,
+            paddingTop: 10,
+            paddingBottom: 10 + Math.max(34, insets.bottom),
             flexShrink: 0,
           }}
         >
@@ -820,16 +791,18 @@ export default function PostDetail() {
             accessibilityState={{ disabled: actionDisabled }}
             disabled={actionDisabled}
             onPress={() => {
-              if (canOpenExchangeSheet) setExchangeSheetOpen(true);
+              if (post.isMine) {
+                router.push({ pathname: '/post/received-requests', params: { id } });
+              } else if (canOpenExchangeSheet) setExchangeSheetOpen(true);
               else if (post.chatRoomId) {
                 router.push({ pathname: '/chat/[id]', params: { id: String(post.chatRoomId) } });
-              } else Alert.alert(actionLabel, '이 화면은 준비 중이에요.');
+              }
             }}
             style={{
               height: 52,
               width: '100%',
               borderRadius: 12,
-              backgroundColor: actionDisabled ? '#D1D5DC' : isOtherPost ? '#9C43FF' : '#364153',
+              backgroundColor: actionDisabled ? '#D1D5DC' : '#9C43FF',
               alignItems: 'center',
               justifyContent: 'center',
             }}
@@ -837,9 +810,9 @@ export default function PostDetail() {
             <Text
               className="font-sans"
               style={{
-                fontSize: isOtherPost ? 18 : 16,
-                lineHeight: isOtherPost ? 24 : 22,
-                letterSpacing: isOtherPost ? -0.18 : -0.16,
+                fontSize: 18,
+                lineHeight: 24,
+                letterSpacing: -0.18,
                 color: actionDisabled ? '#99A1AF' : '#FFFFFF',
                 includeFontPadding: false,
               }}
