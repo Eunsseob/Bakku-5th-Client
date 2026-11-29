@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { MOCK_PROFILE } from '@/constants/auth';
 import type { Agreement } from '@/features/auth/api/terms';
+import type { AuthProvider } from '@/shared/api/useAuthStore';
 
 type SignupState = {
   profile: typeof MOCK_PROFILE;
@@ -9,7 +10,7 @@ type SignupState = {
   agreements: Agreement[];
   keywords: string[];
   notificationsEnabled: boolean;
-  signupSession: { signupToken: string; deviceId: string } | null;
+  signupSession: { signupToken: string; deviceId: string; provider: AuthProvider } | null;
   setSignupSession: (session: SignupState['signupSession']) => void;
   setProfile: (profile: typeof MOCK_PROFILE) => void;
   toggleTerm: (id: string) => void;

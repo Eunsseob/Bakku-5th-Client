@@ -28,7 +28,17 @@ export default function Wishlist() {
     setIsSubmitting(true);
     Keyboard.dismiss();
     try {
-      await completeSignupFromDraft();
+      const { signupToken, deviceId, provider } = signupSession;
+      const result = await completeSignup({
+        signupToken,
+        deviceId,
+        agreements,
+        nickname: profile.nickname.trim(),
+        birthDate: profile.birthDate.split(/\s*\.\s*/).join('-'),
+        gender: profile.gender === 'female' ? 'FEMALE' : profile.gender === 'male' ? 'MALE' : null,
+      });
+      useAuthStore.getState().setTokens(result, deviceId, provider);
+      signup.setSignupSession(null);
       router.replace('/(auth)/welcome');
     } catch (error) {
       Alert.alert('가입 완료 실패', error instanceof Error ? error.message : '다시 시도해 주세요.');
