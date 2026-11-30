@@ -37,7 +37,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   deletePost,
   getPostDetail,
-  postAuthorKey,
   postDeleteError,
   postDeleteLockedMessage,
   postDetailError,
@@ -347,7 +346,6 @@ export default function PostDetail() {
   const useSharedDetails = isOtherPost || isNow;
   const photoHeight = useSharedDetails ? 300 : photoWidth;
   const authorName = post.author.nickname;
-  const showAction = !post.isMine || requestCount > 0;
   const actionDisabled = !post.isMine && !post.chatRoomId && !post.canRequest;
   const canOpenExchangeSheet = !post.isMine && !post.chatRoomId && post.canRequest;
   const closeExchangeSheet = () => setExchangeSheetOpen(false);
@@ -358,7 +356,9 @@ export default function PostDetail() {
     if (Platform.OS !== 'ios') router.push({ pathname, params: { id } });
   };
   const actionLabel = post.isMine
-    ? `받은 교환 요청 ${requestCount}개 보기`
+    ? requestCount > 0
+      ? `받은 교환 요청 ${requestCount}개 보기`
+      : '받은 교환 요청 보기'
     : post.chatRoomId
       ? '채팅으로 이동'
       : post.canRequest
@@ -399,7 +399,6 @@ export default function PostDetail() {
       <ScrollView
         className="flex-1"
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: showAction ? 0 : insets.bottom }}
         showsVerticalScrollIndicator={false}
       >
         <View style={{ height: photoHeight }} className="overflow-hidden bg-[#E5E7EB]">
@@ -499,8 +498,10 @@ export default function PostDetail() {
             exchangeTimeLeft={activeNowExchange ? remainingMs : undefined}
             expiringSoon={activeNowExchange && remainingMs <= exchangeExpiryWarningMs}
             onAuthorPress={() => {
-              queryClient.setQueryData(postAuthorKey(id, sessionId), post.author);
-              router.push({ pathname: '/post/author', params: { postId: id } });
+              router.push({
+                pathname: '/post/author',
+                params: { userId: String(post.author.userId), postId: String(post.id) },
+              });
             }}
           />
         ) : (
@@ -746,52 +747,53 @@ export default function PostDetail() {
           </>
         )}
       </ScrollView>
-      {showAction && (
-        <View
+      <View
+        style={{
+          backgroundColor: '#FFFFFF',
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: 10 + Math.max(34, insets.bottom),
+          flexShrink: 0,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: actionDisabled }}
+          disabled={actionDisabled}
+          onPress={() => {
+            if (post.isMine) {
+              router.push({
+                pathname: '/post/received-requests/[postId]',
+                params: { postId: String(post.id) },
+              });
+            } else if (canOpenExchangeSheet) setExchangeSheetOpen(true);
+            else if (post.chatRoomId) {
+              router.push({ pathname: '/chat/[id]', params: { id: String(post.chatRoomId) } });
+            }
+          }}
           style={{
-            backgroundColor: '#FFFFFF',
-            paddingHorizontal: 16,
-            paddingTop: 10,
-            paddingBottom: 10 + Math.max(34, insets.bottom),
-            flexShrink: 0,
+            height: 52,
+            width: '100%',
+            borderRadius: 12,
+            backgroundColor: actionDisabled ? '#D1D5DC' : '#9C43FF',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: actionDisabled }}
-            disabled={actionDisabled}
-            onPress={() => {
-              if (post.isMine) {
-                Alert.alert(actionLabel, '이 화면은 준비 중이에요.');
-              } else if (canOpenExchangeSheet) setExchangeSheetOpen(true);
-              else if (post.chatRoomId) {
-                router.push({ pathname: '/chat/[id]', params: { id: String(post.chatRoomId) } });
-              }
-            }}
+          <Text
+            className="font-sans"
             style={{
-              height: 52,
-              width: '100%',
-              borderRadius: 12,
-              backgroundColor: actionDisabled ? '#D1D5DC' : '#9C43FF',
-              alignItems: 'center',
-              justifyContent: 'center',
+              fontSize: 18,
+              lineHeight: 24,
+              letterSpacing: -0.18,
+              color: actionDisabled ? '#99A1AF' : '#FFFFFF',
+              includeFontPadding: false,
             }}
           >
-            <Text
-              className="font-sans"
-              style={{
-                fontSize: 18,
-                lineHeight: 24,
-                letterSpacing: -0.18,
-                color: actionDisabled ? '#99A1AF' : '#FFFFFF',
-                includeFontPadding: false,
-              }}
-            >
-              {actionLabel}
-            </Text>
-          </Pressable>
-        </View>
-      )}
+            {actionLabel}
+          </Text>
+        </Pressable>
+      </View>
       <BottomSheet
         visible={canOpenExchangeSheet && exchangeSheetOpen}
         animationType="slide"

@@ -1,22 +1,30 @@
-import { router } from 'expo-router';
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { router, useFocusEffect } from 'expo-router';
 import { ArrowsClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowsClockwise';
 import { NotePencilIcon } from 'phosphor-react-native/src/icons/NotePencil';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, Text, View } from 'react-native';
 
+import { homePostsKey } from '@/features/home/api/homePosts';
+import {
+  deletePost,
+  getPostDetail,
+  postDeleteError,
+  postDeleteLockedMessage,
+  postEditLockedMessage,
+} from '@/features/home/api/postDetail';
+import { useExchangeStore } from '@/features/home/store/useExchangeStore';
+import { useAuthStore } from '@/shared/api/useAuthStore';
 import { BottomSheet, Button, EmptyState, TopNavigation } from '@/shared/components';
 
-import { MOCK_MY_POSTS, type MyPost, type MyPostStatus } from '../../api/mockMyPosts';
-import { useToastMessage } from '../../hooks/useToastMessage';
+import { getMyPosts, myPostsKey, type MyPost, type MyPostStatus } from '../../api/myPosts';
 import { SheetAction } from '../common/SheetAction';
-import { ToastOverlay } from '../common/ToastOverlay';
 import { MyPostItem } from './MyPostItem';
 
 // G-2 내 교환글 (2729:31360 교환가능 · G-2-1 예약중 2729:36282 · G-2-2 교환완료 2840:29965)
 // G-2-3 ⋮ 바텀시트 (2729:31372)
 // G-2-4 작성 글 없음 (2729:31352)
-// TODO: 내 교환글 목록 API 가 생기면 목업(MOCK_MY_POSTS) 대신 서버 데이터로 바꾼다
 
 const TABS: { status: MyPostStatus; label: string }[] = [
   { status: 'AVAILABLE', label: '교환가능' },
@@ -55,13 +63,108 @@ function TabMenu({
 }
 
 export function MyPostsScreen() {
-  const [toast, setToast] = useToastMessage();
-  const [posts, setPosts] = useState<MyPost[]>(MOCK_MY_POSTS);
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const sessionId = useAuthStore((state) => state.sessionId);
+  const queryClient = useQueryClient();
+  const deleteInProgress = useRef(false);
   const [tab, setTab] = useState<MyPostStatus>('AVAILABLE');
+  const [now, setNow] = useState(Date.now);
   const [menuPost, setMenuPost] = useState<MyPost | null>(null);
 
-  const visible = posts.filter((post) => post.status === tab);
+  const posts = useInfiniteQuery({
+    queryKey: [...myPostsKey, sessionId, tab],
+    queryFn: ({ pageParam, signal }) => getMyPosts(tab, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page, _pages, _cursor, cursors) =>
+      page.hasNext && page.nextCursor && !cursors.includes(page.nextCursor)
+        ? page.nextCursor
+        : undefined,
+    enabled: Boolean(accessToken),
+  });
+  useFocusEffect(
+    useCallback(() => {
+      setNow(Date.now());
+      const timer = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(timer);
+    }, []),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (accessToken) void queryClient.invalidateQueries({ queryKey: [...myPostsKey, sessionId] });
+    }, [accessToken, queryClient, sessionId]),
+  );
+
+  const visible = accessToken
+    ? Array.from(
+        new Map(
+          posts.data?.pages.flatMap((page) => page.content.map((post) => [post.id, post])),
+        ).values(),
+      )
+    : [];
   const closeMenu = () => setMenuPost(null);
+  const confirmDelete = async (post: MyPost) => {
+    if (deleteInProgress.current) return;
+    deleteInProgress.current = true;
+    const sameSession = () => useAuthStore.getState().sessionId === sessionId;
+    const reset = () => {
+      deleteInProgress.current = false;
+    };
+    const id = String(post.id);
+    try {
+      const latest = await getPostDetail(id);
+      if (!sameSession()) return reset();
+      if (!latest.isMine || latest.status !== 'AVAILABLE') {
+        reset();
+        Alert.alert('교환글 삭제', postDeleteLockedMessage);
+        return;
+      }
+      Alert.alert(
+        '교환글을 삭제할까요?',
+        latest.requestCount > 0
+          ? `받은 요청이 ${latest.requestCount}개 있어요. 그래도 교환글을 삭제할까요?`
+          : '삭제한 교환글은 복구할 수 없어요.',
+        [
+          { text: '취소', style: 'cancel', onPress: reset },
+          {
+            text: '삭제하기',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                if (!sameSession()) return;
+                await deletePost(id);
+                if (!sameSession()) return;
+                const listKey = [...myPostsKey, sessionId];
+                await queryClient.cancelQueries({ queryKey: listKey });
+                if (!sameSession()) return;
+                queryClient.setQueriesData<InfiniteData<Awaited<ReturnType<typeof getMyPosts>>>>(
+                  { queryKey: listKey },
+                  (cached) =>
+                    cached && {
+                      ...cached,
+                      pages: cached.pages.map((page) => ({
+                        ...page,
+                        content: page.content.filter((item) => item.id !== post.id),
+                      })),
+                    },
+                );
+                useExchangeStore.getState().removeOwnPost(post.id);
+                void queryClient.invalidateQueries({ queryKey: listKey });
+                void queryClient.invalidateQueries({ queryKey: [...homePostsKey, sessionId] });
+              } catch (error) {
+                if (sameSession()) Alert.alert('교환글 삭제 실패', postDeleteError(error));
+              } finally {
+                reset();
+              }
+            },
+          },
+        ],
+        { cancelable: false },
+      );
+    } catch (error) {
+      reset();
+      if (sameSession()) Alert.alert('삭제 가능 여부 확인 실패', postDeleteError(error));
+    }
+  };
 
   return (
     <View className="flex-1 bg-surface-standard">
@@ -70,23 +173,68 @@ export function MyPostsScreen() {
 
       {visible.length === 0 ? (
         <View className="flex-1 justify-center">
-          <EmptyState
-            title="작성한 교환글이 없어요"
-            description="바꾸에서 굿즈를 교환해보세요!"
-            action={{
-              label: '글쓰기',
-              hierarchy: 'primary',
-              onPress: () => router.push('/(main)/(post-create)/write'),
-            }}
-          />
+          {posts.isLoading ? (
+            <ActivityIndicator />
+          ) : posts.isError ? (
+            <EmptyState
+              title="내 교환글을 불러오지 못했어요."
+              action={{ label: '다시 시도', onPress: () => void posts.refetch() }}
+            />
+          ) : (
+            <EmptyState
+              title="작성한 교환글이 없어요"
+              description="바꾸에서 굿즈를 교환해보세요!"
+              action={{
+                label: '글쓰기',
+                hierarchy: 'primary',
+                onPress: () => router.push('/(main)/(post-create)/write'),
+              }}
+            />
+          )}
         </View>
       ) : (
         // 탭 아래 26 · 카드 사이 20
-        <ScrollView contentContainerClassName="gap-5 px-4 pb-6 pt-[26px]">
-          {visible.map((post) => (
-            <MyPostItem key={post.id} post={post} onMore={() => setMenuPost(post)} />
-          ))}
-        </ScrollView>
+        <FlatList
+          key={tab}
+          data={visible}
+          keyExtractor={(post) => String(post.id)}
+          contentContainerStyle={{
+            gap: 20,
+            paddingHorizontal: 16,
+            paddingTop: 26,
+            paddingBottom: 24,
+          }}
+          renderItem={({ item }) => (
+            <MyPostItem
+              post={item}
+              accessToken={accessToken}
+              now={now}
+              onPress={() =>
+                router.push({ pathname: '/post/[id]', params: { id: String(item.id) } })
+              }
+              onMore={() => setMenuPost(item)}
+            />
+          )}
+          onEndReachedThreshold={0.5}
+          onEndReached={() => {
+            if (posts.hasNextPage && !posts.isFetching && !posts.isError) {
+              void posts.fetchNextPage({ cancelRefetch: false });
+            }
+          }}
+          ListFooterComponent={
+            posts.isFetchingNextPage ? (
+              <ActivityIndicator />
+            ) : posts.isFetchNextPageError ? (
+              <EmptyState
+                title="다음 교환글을 불러오지 못했어요."
+                action={{
+                  label: '다시 시도',
+                  onPress: () => void posts.fetchNextPage({ cancelRefetch: false }),
+                }}
+              />
+            ) : undefined
+          }
+        />
       )}
 
       <BottomSheet visible={!!menuPost} onRequestClose={closeMenu}>
@@ -95,9 +243,13 @@ export function MyPostsScreen() {
             icon={NotePencilIcon}
             label="수정하기"
             onPress={() => {
+              const target = menuPost;
               closeMenu();
-              // TODO: 서버 글이면 /post/edit/[id] 로 이동. 목업 글은 상세가 없어서 막아 둔다
-              setToast('준비 중이에요');
+              if (target?.status === 'AVAILABLE') {
+                router.push({ pathname: '/post/edit/[id]', params: { id: String(target.id) } });
+              } else if (target) {
+                Alert.alert('교환글 수정', postEditLockedMessage);
+              }
             }}
           />
           {menuPost && menuPost.status !== 'COMPLETED' && (
@@ -106,14 +258,11 @@ export function MyPostsScreen() {
               iconColor="#00051E8D"
               label="교환 완료로 바꾸기"
               onPress={() => {
-                const targetId = menuPost.id;
                 closeMenu();
-                setPosts((list) =>
-                  list.map((post) =>
-                    post.id === targetId ? { ...post, status: 'COMPLETED' } : post,
-                  ),
+                Alert.alert(
+                  '교환 완료로 바꾸기',
+                  '게시글에서 바로 교환을 완료하는 기능은 준비 중이에요.',
                 );
-                setToast('교환 완료로 바꿨어요');
               }}
             />
           )}
@@ -122,10 +271,10 @@ export function MyPostsScreen() {
             label="삭제하기"
             destructive
             onPress={() => {
-              // TODO: 서버 글이면 PO-5 삭제. 지금은 목업에서만 뺀다
               const target = menuPost;
               closeMenu();
-              if (target) setPosts((list) => list.filter((post) => post.id !== target.id));
+              if (target?.status === 'AVAILABLE') void confirmDelete(target);
+              else if (target) Alert.alert('교환글 삭제', postDeleteLockedMessage);
             }}
           />
         </View>
@@ -135,7 +284,6 @@ export function MyPostsScreen() {
           </Button>
         </View>
       </BottomSheet>
-      <ToastOverlay message={toast} />
     </View>
   );
 }
