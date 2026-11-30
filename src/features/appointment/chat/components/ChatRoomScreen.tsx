@@ -14,6 +14,8 @@ import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -56,6 +58,11 @@ const TOAST_MS = 3000;
 
 /** E-3 사진 선택: 한 번에 보낼 수 있는 사진 수 */
 const MAX_PHOTOS = 5;
+
+/** 맨 아래에서 이 거리 안이면 새 메시지를 따라 내려간다 */
+const NEAR_BOTTOM = 80;
+/** 맨 위에서 이 거리 안이면 이전 메시지를 불러온다 */
+const NEAR_TOP = 200;
 
 /** 서버 요청이 실패했을 때 */
 const RETRY_MESSAGE = '잠시 후 다시 시도해 주세요';
@@ -224,6 +231,12 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
   /** 교환하지 못한 이유 시트(F-1-3)를 띄운 교환 완료 확인 카드 */
   const [failingId, setFailingId] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  /** 새 메시지를 따라 맨 아래로 내려갈지. 지난 대화를 보는 중이면 false */
+  const followRef = useRef(true);
+  /** 사용자가 끌어서 움직였는지. 내용이 늘어나 생긴 거리와 구분한다 */
+  const userScrolledRef = useRef(false);
+  /** 맨 위에 닿았을 때 한 번만 불러온다. 실패해도 다시 끌거나 벗어났다 와야 다시 부른다 */
+  const topReachedRef = useRef(false);
 
   useEffect(() => {
     if (!toast) return;
@@ -251,6 +264,46 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
 
   const showError = () => setToast({ title: RETRY_MESSAGE });
 
+  const loadOlderAtTop = ({ contentOffset }: NativeScrollEvent) => {
+    if (contentOffset.y >= NEAR_TOP) {
+      topReachedRef.current = false;
+      return;
+    }
+    if (topReachedRef.current) return;
+    topReachedRef.current = true;
+    chat.loadOlder().catch(showError);
+  };
+
+  /** 이미 맨 위면 끌어도 onScroll 이 오지 않아서, 실패한 뒤 다시 부를 수 있게 여기서도 확인한다 */
+  const handleScrollBeginDrag = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    userScrolledRef.current = true;
+    topReachedRef.current = false;
+    loadOlderAtTop(nativeEvent);
+  };
+
+  const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    const fromBottom = contentSize.height - layoutMeasurement.height - contentOffset.y;
+    if (fromBottom < NEAR_BOTTOM) {
+      followRef.current = true;
+      return;
+    }
+    // 웹은 끌기 이벤트가 없어서 맨 위에 닿은 것으로도 확인한다
+    if (userScrolledRef.current || contentOffset.y < NEAR_TOP) followRef.current = false;
+    loadOlderAtTop(nativeEvent);
+  };
+
+  /** 내가 보낸 메시지는 지난 대화를 보던 중이어도 맨 아래로 내려가 보여준다 */
+  const followBottom = () => {
+    followRef.current = true;
+    userScrolledRef.current = false;
+  };
+
+  const sendText = (text: string) => {
+    followBottom();
+    chat.sendText(text);
+  };
+
   const pickPhoto = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -262,6 +315,7 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
         quality: 1,
       });
       if (result.canceled || result.assets.length === 0) return;
+      followBottom();
       // 웹은 selectionLimit 을 지원하지 않는다
       chat.sendImages(result.assets.slice(0, MAX_PHOTOS).map(({ uri }) => uri));
     } catch {
@@ -420,20 +474,25 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
       />
       <PostSummary post={room.post} />
       {room.appointment ? <AppointmentBanner appointment={room.appointment} /> : null}
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      {/* Android 도 화면이 키보드 아래까지 이어져서(edge-to-edge) 입력창을 직접 올려야 한다 */}
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
         <View className="flex-1">
           <ScrollView
             ref={scrollRef}
             className="flex-1"
             contentContainerClassName="gap-5 px-4 pb-4"
             keyboardDismissMode="interactive"
+            // 이전 메시지가 위에 붙어도 보던 자리를 지킨다. 0번은 바뀔 수 있는 날짜 줄이라 건너뛴다
+            maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+            onScrollBeginDrag={handleScrollBeginDrag}
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
             // Android 는 늘어난 높이가 화면에 반영되기 전에 스크롤 명령을 실행하기도 해서 한 프레임 뒤에 내린다
-            onContentSizeChange={() =>
-              requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }))
-            }
+            onContentSizeChange={() => {
+              if (!followRef.current) return;
+              userScrolledRef.current = false;
+              requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
+            }}
           >
             {room.messages.map((message, index) => {
               const previous = room.messages[index - 1];
@@ -479,7 +538,7 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
           // CH-2 inputDisabledReason: 입력창 대신 안내
           <ChatInputNotice message={inputDisabledMessage} />
         ) : (
-          <ChatInput onSend={chat.sendText} onPlusPress={() => setMenuOpen(true)} />
+          <ChatInput onSend={sendText} onPlusPress={() => setMenuOpen(true)} />
         )}
       </KeyboardAvoidingView>
 

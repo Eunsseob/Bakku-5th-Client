@@ -25,7 +25,7 @@ export function ChatListScreen() {
   // 상태와 받은 · 보낸 요청은 함께 적용되고, 서버(CH-1 status · direction)가 걸러 준다
   const [status, setStatus] = useState<RoomStatusFilter>();
   const [direction, setDirection] = useState<RequestDirection>();
-  const { rooms, isLoading, isError, refetch } = useChatRooms({ direction, status });
+  const { rooms, isLoading, isError, refetch, loadMore } = useChatRooms({ direction, status });
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
 
   const statusLabel = STATUS_OPTIONS.find((option) => option.key === status)?.label;
@@ -79,6 +79,8 @@ export function ChatListScreen() {
         <FlatList
           data={rooms}
           keyExtractor={(room) => room.id}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
           // E-1: 좌우 16 · 위 22 · 줄 사이 16
           contentContainerClassName="px-4 pb-4 pt-[22px]"
           ItemSeparatorComponent={() => <View className="h-4" />}

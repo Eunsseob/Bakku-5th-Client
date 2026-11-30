@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 
@@ -13,7 +13,7 @@ import type { RequestDirection, RoomStatusFilter } from '../types';
 
 /** 목록 새로고침 간격. 소켓(MESSAGE_CREATED)이 붙기 전까지 주기적으로 다시 읽는다 */
 const POLL_MS = 10_000;
-/** CH-1 한 번에 최대 50개. 더 보기(nextCursor)는 목록이 길어지면 붙인다 */
+/** CH-1 한 번에 읽는 채팅방 수 (최대 50) */
 const PAGE_SIZE = 50;
 
 const DIRECTION_PARAM = { received: 'RECEIVED', sent: 'SENT' } as const;
@@ -29,14 +29,18 @@ type ChatRoomFilters = {
 /** E 채팅·약속-1 채팅 목록. 서버(CH-1) 또는 목업. 필터는 함께 적용된다 */
 export function useChatRooms({ direction, status }: ChatRoomFilters = {}) {
   const roomDetails = useChatStore((state) => state.rooms);
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: chatKeys.roomList(direction, status),
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       getChatRooms({
+        cursor: pageParam,
         status: status && STATUS_PARAM[status],
         direction: direction && DIRECTION_PARAM[direction],
         size: PAGE_SIZE,
       }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: ({ hasNext, nextCursor }, _pages, _cursor, cursors) =>
+      hasNext && nextCursor && !cursors.includes(nextCursor) ? nextCursor : undefined,
     enabled: !USE_MOCK_CHAT,
     refetchInterval: POLL_MS,
   });
@@ -50,7 +54,14 @@ export function useChatRooms({ direction, status }: ChatRoomFilters = {}) {
   );
 
   const rooms = useMemo(() => {
-    if (!USE_MOCK_CHAT) return query.data?.content.map(toChatRoomSummary) ?? [];
+    if (!USE_MOCK_CHAT) {
+      // 페이지를 읽는 사이 순서가 바뀌면 같은 방이 두 번 올 수 있다. 앞에 온 것을 쓴다
+      const seen = new Set<number>();
+      return (query.data?.pages ?? [])
+        .flatMap((page) => page.content)
+        .filter(({ chatRoomId }) => !seen.has(chatRoomId) && seen.add(chatRoomId))
+        .map(toChatRoomSummary);
+    }
     // 목업: 약속 확정 · 취소로 바뀐 글 상태(예약중 등)를 목록에도 반영한다
     return MOCK_CHAT_ROOMS.map((summary) => ({
       ...summary,
@@ -63,7 +74,12 @@ export function useChatRooms({ direction, status }: ChatRoomFilters = {}) {
   return {
     rooms,
     isLoading: !USE_MOCK_CHAT && query.isLoading,
-    isError: !USE_MOCK_CHAT && query.isError,
+    // 다음 목록만 못 불러왔으면 이미 보이는 목록은 그대로 둔다
+    isError: !USE_MOCK_CHAT && query.isError && !query.isFetchNextPageError,
     refetch,
+    /** 목록 끝에서 다음 채팅방 불러오기. 주기적으로 다시 읽는 중이면 멈추고 먼저 불러온다 */
+    loadMore: () => {
+      if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
+    },
   };
 }

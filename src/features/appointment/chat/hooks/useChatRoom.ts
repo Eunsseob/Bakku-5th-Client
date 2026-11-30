@@ -33,10 +33,11 @@ import { chatKeys, exchangeKeys } from '../api/queryKeys';
 import { useChatStore } from '../store/useChatStore';
 import { type OutboxContent, type OutboxItem, useOutboxStore } from '../store/useOutboxStore';
 import type { AppointmentDraft } from '../types';
+import { appendOlder, mergeLatest } from '../utils/messagePages';
 
 /** 메시지 새로고침 간격. 소켓(MESSAGE_CREATED)이 붙기 전까지 주기적으로 다시 읽는다 */
 const POLL_MS = 5_000;
-/** CH-3 최근 메시지 최대 100개. 이전 메시지 더 보기(nextCursor)는 나중에 붙인다 */
+/** CH-3 한 번에 읽는 메시지 수 (최대 100) */
 const MESSAGE_PAGE = 100;
 
 type ChatRoomOptions = {
@@ -62,7 +63,11 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
   });
   const messagesQuery = useQuery({
     queryKey: chatKeys.messages(chatRoomId),
-    queryFn: () => getMessages(chatRoomId, { size: MESSAGE_PAGE }),
+    // 최근 메시지만 다시 읽고, 이미 불러온 이전 메시지는 남긴다
+    queryFn: async () => {
+      const latest = await getMessages(chatRoomId, { size: MESSAGE_PAGE });
+      return mergeLatest(queryClient.getQueryData(chatKeys.messages(chatRoomId)), latest);
+    },
     enabled,
     refetchInterval: POLL_MS,
   });
@@ -215,6 +220,25 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     }
   };
 
+  /** CH-3 이전 메시지 더 보기 (cursor) */
+  const loadingOlderRef = useRef(false);
+  const loadOlder = async () => {
+    const key = chatKeys.messages(chatRoomId);
+    const loaded = queryClient.getQueryData<CursorPage<MessageResponse>>(key);
+    const cursor = loaded?.hasNext ? loaded.nextCursor : null;
+    if (!enabled || !cursor || loadingOlderRef.current) return;
+    loadingOlderRef.current = true;
+    await getMessages(chatRoomId, { size: MESSAGE_PAGE, cursor })
+      .then((older) => {
+        queryClient.setQueryData<CursorPage<MessageResponse>>(key, (page) =>
+          appendOlder(page, older, cursor),
+        );
+      })
+      .finally(() => {
+        loadingOlderRef.current = false;
+      });
+  };
+
   const send = (content: OutboxContent) => {
     const item: OutboxItem = {
       id: uuid.v4(),
@@ -243,6 +267,9 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     isLoading: enabled && (roomQuery.isLoading || messagesQuery.isLoading),
     isError: enabled && (roomQuery.isError || messagesQuery.isError),
     refetch: () => Promise.all([roomQuery.refetch(), messagesQuery.refetch()]),
+
+    /** 이전 메시지 더 보기. 더 없거나 불러오는 중이면 아무것도 하지 않는다 */
+    loadOlder,
 
     /** CH-4 텍스트 보내기 */
     sendText: (text: string) => {
