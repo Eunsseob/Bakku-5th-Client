@@ -1,5 +1,3 @@
-import { uuid } from 'expo';
-
 import { apiData } from '@/shared/api/client';
 
 // Swagger chat: CH-1 ~ CH-7
@@ -156,12 +154,17 @@ export function getMessages(
   });
 }
 
-/** CH-4 텍스트 보내기. 사진(imageKeys)은 업로드 API 가 붙으면 추가 */
-export function sendTextMessage(chatRoomId: number, text: string) {
+/** imageKeys: 먼저 올린 사진(IMG-1, purpose CHAT) 1~5장 */
+export type SendMessageRequest = { clientMessageId: string } & (
+  { type: 'TEXT'; text: string } | { type: 'IMAGE'; imageKeys: string[] }
+);
+
+/** CH-4 보내기. 같은 clientMessageId 로 다시 보내면 새로 저장하지 않고 기존 메시지를 돌려준다 */
+export function sendMessage(chatRoomId: number, body: SendMessageRequest) {
   return apiData<MessageResponse>({
     method: 'POST',
     url: `${roomUrl(chatRoomId)}/messages`,
-    data: { clientMessageId: uuid.v4(), type: 'TEXT', text },
+    data: body,
   });
 }
 
@@ -186,6 +189,22 @@ export function updateRoomNotification(chatRoomId: number, enabled: boolean) {
 /** CH-7 채팅방 나가기. 나간 방에는 다시 들어올 수 없다 */
 export function leaveChatRoom(chatRoomId: number) {
   return apiData<LeaveChatRoomResponse>({ method: 'POST', url: `${roomUrl(chatRoomId)}/leave` });
+}
+
+export type ReportReasonCode =
+  'SALES_INDUCEMENT' | 'EXTERNAL_TRADE' | 'INAPPROPRIATE_CONTENT' | 'FRAUD' | 'OTHER';
+
+/** Swagger user RP-1 채팅방 신고. 같은 방은 한 번만 신고할 수 있다. detail 은 OTHER 일 때만 (1~300자) */
+export function reportChatRoom(
+  chatRoomId: number,
+  reason: ReportReasonCode,
+  detail: string | null,
+) {
+  return apiData<{ reportId: number }>({
+    method: 'POST',
+    url: '/v1/reports',
+    data: { targetType: 'CHAT_ROOM', targetId: chatRoomId, reason, detail },
+  });
 }
 
 /**

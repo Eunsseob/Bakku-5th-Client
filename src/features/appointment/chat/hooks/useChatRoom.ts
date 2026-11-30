@@ -1,17 +1,22 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { uuid } from 'expo';
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 
 import { USE_MOCK_CHAT } from '@/constants/chat';
 import { type AppointmentResponse, getAppointment } from '@/features/completion/review';
 import type { ConfirmResult } from '@/features/completion/review/types';
+import { uploadPostImages } from '@/features/post-create/api/createPost';
+import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import {
   blockMember,
+  type CursorPage,
   getChatRoom,
   getMessages,
   leaveChatRoom,
+  type MessageResponse,
   readMessages,
-  sendTextMessage,
+  sendMessage,
   updateRoomNotification,
 } from '../api/chatApi';
 import {
@@ -23,9 +28,10 @@ import {
   rejectAppointment,
   withdrawAppointment,
 } from '../api/exchangeApi';
-import { appointmentIdsOf, toChatRoomDetail } from '../api/mapChat';
+import { appointmentIdsOf, toChatRoomDetail, toOutboxMessages } from '../api/mapChat';
 import { chatKeys, exchangeKeys } from '../api/queryKeys';
 import { useChatStore } from '../store/useChatStore';
+import { type OutboxContent, type OutboxItem, useOutboxStore } from '../store/useOutboxStore';
 import type { AppointmentDraft } from '../types';
 
 /** 메시지 새로고침 간격. 소켓(MESSAGE_CREATED)이 붙기 전까지 주기적으로 다시 읽는다 */
@@ -90,7 +96,7 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     if (query.data) appointments.set(appointmentIds[index], query.data);
   });
 
-  const remoteRoom =
+  const serverRoom =
     roomQuery.data && messages
       ? toChatRoomDetail({
           room: roomQuery.data,
@@ -100,6 +106,24 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
           appointments,
         })
       : undefined;
+
+  // 보내는 중이거나 전송에 실패한 내 메시지는 맨 아래에 둔다
+  const sessionId = useAuthStore((state) => state.sessionId);
+  const outboxItems = useOutboxStore((state) => state.items);
+  const outbox = outboxItems.filter(
+    (item) => item.chatRoomId === chatRoomId && item.sessionId === sessionId,
+  );
+  const remoteRoom =
+    serverRoom && messages
+      ? { ...serverRoom, messages: [...serverRoom.messages, ...toOutboxMessages(outbox, messages)] }
+      : undefined;
+
+  // 응답을 못 받아 실패로 남았어도 서버에 저장돼 있으면 지운다
+  useEffect(() => {
+    const { items, remove } = useOutboxStore.getState();
+    const savedIds = new Set(messages?.map((message) => message.clientMessageId));
+    items.filter(({ id }) => savedIds.has(id)).forEach(({ id }) => remove(id));
+  }, [messages]);
 
   /** 약속 · 교환 상태가 바뀌었을 수 있으니 카드와 상단 정보를 다시 읽는다 */
   const refreshCards = () =>
@@ -162,6 +186,48 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
       });
   }, [enabled, current, confirmedId, partnerId, chatRoomId, queryClient]);
 
+  /** CH-4 보내기. 사진은 먼저 올리고(IMG-1) 한 메시지로 보낸다. 실패하면 [다시 보내기] [삭제] 가 붙는다 */
+  const deliver = async ({ id, content, sessionId: senderSession }: OutboxItem) => {
+    const { remove, setFailed } = useOutboxStore.getState();
+    try {
+      const body =
+        content.type === 'text'
+          ? { type: 'TEXT' as const, text: content.text }
+          : { type: 'IMAGE' as const, imageKeys: await uploadPostImages(content.uris, 'CHAT') };
+      // 사진을 올리는 사이 로그아웃했으면 다른 계정으로 보내지 않는다
+      if (useAuthStore.getState().sessionId !== senderSession) return;
+      const sent = await sendMessage(chatRoomId, { clientMessageId: id, ...body });
+      // 다시 읽기를 기다리는 동안 말풍선이 사라지지 않게 먼저 넣는다
+      queryClient.setQueryData<CursorPage<MessageResponse>>(
+        chatKeys.messages(chatRoomId),
+        (page) =>
+          page && {
+            ...page,
+            content: [sent, ...page.content.filter((item) => item.messageId !== sent.messageId)],
+          },
+      );
+      remove(id);
+      await queryClient.invalidateQueries({ queryKey: chatKeys.messages(chatRoomId) });
+    } catch {
+      setFailed(id, true);
+      // 대화할 수 없는 상태로 바뀌어서 실패했을 수 있다
+      queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
+    }
+  };
+
+  const send = (content: OutboxContent) => {
+    const item: OutboxItem = {
+      id: uuid.v4(),
+      chatRoomId,
+      sessionId: useAuthStore.getState().sessionId,
+      sentAt: new Date().toISOString(),
+      failed: false,
+      content,
+    };
+    useOutboxStore.getState().add(item);
+    void deliver(item);
+  };
+
   const store = useChatStore.getState;
   const appointmentIdOf = (messageId: string) => {
     const message = remoteRoom?.messages.find((item) => item.id === messageId);
@@ -179,18 +245,28 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     refetch: () => Promise.all([roomQuery.refetch(), messagesQuery.refetch()]),
 
     /** CH-4 텍스트 보내기 */
-    sendText: async (text: string) => {
-      if (USE_MOCK_CHAT) return store().send(roomId, { type: 'text', text });
-      await sendTextMessage(chatRoomId, text);
-      await queryClient.invalidateQueries({ queryKey: chatKeys.messages(chatRoomId) });
+    sendText: (text: string) => {
+      if (USE_MOCK_CHAT) store().send(roomId, { type: 'text', text });
+      else send({ type: 'text', text });
     },
 
-    /** 사진 보내기. 서버는 이미지 업로드 API(imageKeys)가 붙기 전이라 false */
-    sendImage: (uri: string) => {
-      if (!USE_MOCK_CHAT) return false;
-      store().send(roomId, { type: 'image', uri });
-      return true;
+    /** CH-4 사진 보내기 (한 번에 1~5장) */
+    sendImages: (uris: string[]) => {
+      if (USE_MOCK_CHAT) uris.forEach((uri) => store().send(roomId, { type: 'image', uri }));
+      else send({ type: 'image', uris });
     },
+
+    /** E5-6 전송에 실패한 메시지 다시 보내기 */
+    resend: (outboxId: string) => {
+      const { items, setFailed } = useOutboxStore.getState();
+      const item = items.find(({ id }) => id === outboxId);
+      if (!item?.failed) return;
+      setFailed(outboxId, false);
+      void deliver(item);
+    },
+
+    /** E5-6 전송에 실패한 메시지 삭제 */
+    discard: (outboxId: string) => useOutboxStore.getState().remove(outboxId),
 
     /** A-1 약속 제안 (E-4-1 약속 잡기) */
     propose: async (draft: AppointmentDraft) => {

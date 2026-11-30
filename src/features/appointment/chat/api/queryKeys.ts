@@ -9,6 +9,8 @@ export const chatKeys = {
   unreadCount: ['chat', 'rooms', 'unread-count'] as const,
   room: (chatRoomId: number) => ['chat', 'room', chatRoomId] as const,
   messages: (chatRoomId: number) => ['chat', 'messages', chatRoomId] as const,
+  /** 약속 잡기의 장소 기본값 (교환글의 희망 장소) */
+  preferredPlace: (postId: number) => ['chat', 'preferred-place', postId] as const,
 };
 
 export const exchangeKeys = {

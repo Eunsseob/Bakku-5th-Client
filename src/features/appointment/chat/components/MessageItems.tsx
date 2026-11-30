@@ -1,12 +1,15 @@
 import { Image } from 'expo-image';
+import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
+import { XIcon } from 'phosphor-react-native/src/icons/X';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { semantic } from '@/design-tokens';
 import { CompletionCard } from '@/features/completion/review';
-import { Icon } from '@/shared/components';
+import { Button, Icon } from '@/shared/components';
 
+import { useImageSource } from '../hooks/useImageSource';
 import type { ChatMessage, ExchangeItem } from '../types';
 import { formatClock, formatDateDivider } from '../utils/formatTime';
 import { ProposalCard } from './AppointmentCards';
@@ -28,26 +31,56 @@ export function DateDivider({ date }: { date: string }) {
   );
 }
 
+/** E5-6 전송 실패: 시각 자리의 빨간 칸 (r8 · 안쪽 6·4) 에 다시 보내기 · 삭제 아이콘 16 (사이 6) */
+function FailedActions({ onResend, onDiscard }: { onResend: () => void; onDiscard: () => void }) {
+  return (
+    <View className="flex-row gap-1.5 rounded-8 bg-theme-red-bold px-1.5 py-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="다시 보내기"
+        hitSlop={{ top: 12, bottom: 12, left: 16, right: 3 }}
+        onPress={onResend}
+      >
+        <Icon icon={ArrowCounterClockwiseIcon} size="md" color={semantic.object.inverse.boldest} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="메시지 삭제"
+        hitSlop={{ top: 12, bottom: 12, left: 3, right: 8 }}
+        onPress={onDiscard}
+      >
+        <Icon icon={XIcon} size="md" color={semantic.object.inverse.boldest} />
+      </Pressable>
+    </View>
+  );
+}
+
 /**
  * 말풍선 줄: 반대쪽을 64 비우고, 시각(BDS Chatbubble/time: label/xs subtle)은 말풍선 옆 아래에 붙는다.
  * fullWidth: 폭이 정해진 카드(약속 카드 250)는 반대쪽을 비우지 않는다
+ * side: 시각 대신 보여줄 것 (전송 실패). null 이면 비운다
  */
 function Row({
   mine,
   sentAt,
   fullWidth = false,
+  side,
   children,
 }: {
   mine: boolean;
   sentAt: string;
   fullWidth?: boolean;
+  side?: ReactNode;
   children: ReactNode;
 }) {
-  const time = (
-    <Text className="font-sans text-label-xs font-normal text-object-subtle">
-      {formatClock(sentAt)}
-    </Text>
-  );
+  const time =
+    side === undefined ? (
+      <Text className="font-sans text-label-xs font-normal text-object-subtle">
+        {formatClock(sentAt)}
+      </Text>
+    ) : (
+      side
+    );
   const reserve = fullWidth ? '' : mine ? 'pl-16' : 'pr-16';
   return (
     <View
@@ -65,6 +98,7 @@ function Row({
  * 사진 136 → [이름 body/md bold] [개봉 여부 배지 · 화살표 14]
  */
 function ItemCard({ item, onPress }: { item: ExchangeItem; onPress?: () => void }) {
+  const imageSource = useImageSource();
   return (
     <Pressable
       accessibilityRole="button"
@@ -74,7 +108,7 @@ function ItemCard({ item, onPress }: { item: ExchangeItem; onPress?: () => void 
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
     >
       {item.imageUrl ? (
-        <Image source={item.imageUrl} contentFit="cover" style={{ height: 136 }} />
+        <Image source={imageSource(item.imageUrl)} contentFit="cover" style={{ height: 136 }} />
       ) : (
         <View className="h-[136px] bg-object-inverse-bolder" />
       )}
@@ -94,6 +128,52 @@ function ItemCard({ item, onPress }: { item: ExchangeItem; onPress?: () => void 
   );
 }
 
+/**
+ * BDS Chatbubble/itemsModify (E-2-7 · E-2-8): 흰 바탕 · 테두리 stroke/alpha/subtle · r12 · 폭 269
+ * 안쪽 위 6 · 좌우 10 · 아래 12, 문구(안쪽 10·8, body/md bold alternative) 4 [게시글 보러가기]
+ */
+function PostUpdatedCard({ text, onPress }: { text: string; onPress?: () => void }) {
+  return (
+    <View className="w-[269px] gap-1 rounded-12 border border-stroke-alpha-subtle bg-surface-standard px-2.5 pb-3 pt-1.5">
+      <Text className="px-2.5 py-2 font-sans text-body-md font-medium text-object-alternative">
+        {text}
+      </Text>
+      <Button
+        hierarchy="secondary"
+        size="sm"
+        disabled={!onPress}
+        onPress={onPress}
+        className="self-stretch"
+      >
+        게시글 보러가기
+      </Button>
+    </View>
+  );
+}
+
+/** BDS Chatbubble/items state=*-delete (E-2-9): 247×48 · 테두리 stroke/alpha/subtler · r12 · 안쪽 10·12 (테두리 1 포함) */
+function PostDeletedCard() {
+  return (
+    <View className="w-[247px] rounded-12 border border-stroke-alpha-subtler bg-surface-standard px-[9px] py-[11px]">
+      <Text className="font-sans text-body-md font-medium text-object-assistive">
+        게시글이 삭제됐어요
+      </Text>
+    </View>
+  );
+}
+
+function PhotoBubble({ uri }: { uri: string }) {
+  const imageSource = useImageSource();
+  return (
+    <Image
+      source={imageSource(uri)}
+      contentFit="cover"
+      accessibilityLabel="보낸 사진"
+      style={{ width: 200, height: 200, borderRadius: 12 }}
+    />
+  );
+}
+
 type MessageItemProps = {
   message: ChatMessage;
   onRequestItemPress?: (item: ExchangeItem) => void;
@@ -103,6 +183,11 @@ type MessageItemProps = {
   onWithdrawProposal?: (messageId: string) => void;
   /** '약속 확정' 카드 → 약속 상세(E-1) */
   onOpenAppointment?: (messageId: string) => void;
+  /** 게시글 수정 카드 [게시글 보러가기] */
+  onOpenPost?: (postId: number) => void;
+  /** E5-6 전송에 실패한 메시지 다시 보내기 · 삭제 */
+  onResend?: (outboxId: string) => void;
+  onDiscard?: (outboxId: string) => void;
   /** F-1 [무사히 교환했어요] */
   onCompleteExchange?: (messageId: string) => void;
   /** F-1 [교환하지 못했어요] */
@@ -116,6 +201,9 @@ export function MessageItem({
   onRejectProposal,
   onWithdrawProposal,
   onOpenAppointment,
+  onOpenPost,
+  onResend,
+  onDiscard,
   onCompleteExchange,
   onCancelExchange,
 }: MessageItemProps) {
@@ -138,6 +226,26 @@ export function MessageItem({
       <Text className="self-center px-4 py-1 text-center font-sans text-label-sm font-normal text-object-alternative">
         {message.text}
       </Text>
+    );
+  }
+
+  if (message.type === 'postUpdated') {
+    const { postId } = message;
+    return (
+      <Row mine={mine} sentAt={message.sentAt} fullWidth>
+        <PostUpdatedCard
+          text={message.text}
+          onPress={postId === undefined ? undefined : () => onOpenPost?.(postId)}
+        />
+      </Row>
+    );
+  }
+
+  if (message.type === 'postDeleted') {
+    return (
+      <Row mine={mine} sentAt={message.sentAt} fullWidth>
+        <PostDeletedCard />
+      </Row>
     );
   }
 
@@ -185,15 +293,21 @@ export function MessageItem({
     );
   }
 
+  const { outbox } = message;
+  let side: ReactNode;
+  if (outbox?.failed) {
+    side = outbox.showActions ? (
+      <FailedActions
+        onResend={() => onResend?.(outbox.id)}
+        onDiscard={() => onDiscard?.(outbox.id)}
+      />
+    ) : null;
+  }
+
   if (message.type === 'image') {
     return (
-      <Row mine={mine} sentAt={message.sentAt}>
-        <Image
-          source={message.uri}
-          contentFit="cover"
-          accessibilityLabel="보낸 사진"
-          style={{ width: 200, height: 200, borderRadius: 12 }}
-        />
+      <Row mine={mine} sentAt={message.sentAt} side={side}>
+        <PhotoBubble uri={message.uri} />
       </Row>
     );
   }
@@ -201,7 +315,7 @@ export function MessageItem({
   // BDS Chatbubble/message: 최대 247 · 안쪽 10·8 · r12
   // received: accent/bold 바탕 흰 글자, sent: surface/deeper 바탕 gray/800 글자
   return (
-    <Row mine={mine} sentAt={message.sentAt}>
+    <Row mine={mine} sentAt={message.sentAt} side={side}>
       <View
         className={`max-w-[247px] rounded-12 px-2.5 py-2 ${mine ? 'bg-surface-deeper' : 'bg-accent-bold'}`}
       >

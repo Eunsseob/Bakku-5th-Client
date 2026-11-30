@@ -15,6 +15,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   type ScrollViewInstance,
   Text,
@@ -35,6 +36,7 @@ import { EmptyState, Icon, Modal, Toast, TopNavigation } from '@/shared/componen
 import type { LeaveImpact } from '../api/chatApi';
 import type { AppointmentButton } from '../api/exchangeApi';
 import { useChatRoom } from '../hooks/useChatRoom';
+import { useImageSource } from '../hooks/useImageSource';
 import type { ChatRoomDetail } from '../types';
 import { appointmentButtonOf } from '../utils/appointmentButton';
 import { isDifferentDay } from '../utils/formatTime';
@@ -51,6 +53,9 @@ import { ExchangeStatusBadge } from './StatusBadges';
 const SHEET_CLOSE_MS = 350;
 /** 토스트가 떠 있는 시간 */
 const TOAST_MS = 3000;
+
+/** E-3 사진 선택: 한 번에 보낼 수 있는 사진 수 */
+const MAX_PHOTOS = 5;
 
 /** 서버 요청이 실패했을 때 */
 const RETRY_MESSAGE = '잠시 후 다시 시도해 주세요';
@@ -130,16 +135,28 @@ function roomMenu(notificationEnabled: boolean): SheetMenuOption[] {
   ];
 }
 
+const openPost = (postId: number) =>
+  router.push({ pathname: '/post/[id]', params: { id: String(postId) } });
+
 /**
  * BDS 채팅 상태 Chat State: 사진 48 r8 · 굿즈명 label/lg bold · ⇆ 14 + 제품명 label/sm · 상태 배지
- * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle
+ * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle. 누르면 게시글 상세 (목업 · 삭제된 글은 누를 수 없다)
  */
 function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
+  const imageSource = useImageSource();
+  const { id } = post;
   return (
-    <View className="flex-row items-center gap-4 border-b border-stroke-subtle bg-surface-standard px-4 py-3">
+    <Pressable
+      accessibilityRole={id === undefined ? undefined : 'button'}
+      disabled={id === undefined}
+      onPress={() => {
+        if (id !== undefined) openPost(id);
+      }}
+      className="flex-row items-center gap-4 border-b border-stroke-subtle bg-surface-standard px-4 py-3"
+    >
       {post.thumbnailUrl ? (
         <Image
-          source={post.thumbnailUrl}
+          source={imageSource(post.thumbnailUrl)}
           contentFit="cover"
           style={{ width: 48, height: 48, borderRadius: 8 }}
         />
@@ -169,12 +186,23 @@ function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
           <ExchangeStatusBadge status={post.status} />
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
-export function ChatRoomScreen({ roomId }: { roomId: string }) {
+type ChatRoomScreenProps = {
+  roomId: string;
+  /** 신고를 마치고 돌아왔을 때. 신고할 때마다 값이 바뀐다 */
+  reportCompleted?: string;
+};
+
+export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps) {
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [shownReport, setShownReport] = useState<string>();
+  if (reportCompleted && reportCompleted !== shownReport) {
+    setShownReport(reportCompleted);
+    setToast({ title: '신고를 완료했어요.' });
+  }
   const chat = useChatRoom(roomId, {
     // E2-2-2
     onPartnerCancel: () => setToast({ title: '상대방이 약속을 취소했어요' }),
@@ -224,12 +252,20 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
   const showError = () => setToast({ title: RETRY_MESSAGE });
 
   const pickPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0] && !chat.sendImage(result.assets[0].uri)) {
-      setToast({ title: '사진 보내기는 준비 중이에요' });
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        orderedSelection: true,
+        selectionLimit: MAX_PHOTOS,
+        // 올리기 전에 줄이므로(uploadPostImages) 여기서는 그대로 가져온다
+        quality: 1,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      // 웹은 selectionLimit 을 지원하지 않는다
+      chat.sendImages(result.assets.slice(0, MAX_PHOTOS).map(({ uri }) => uri));
+    } catch {
+      showError();
     }
   };
 
@@ -295,8 +331,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
       return;
     }
     if (key === 'report') {
-      // TODO: 공통 신고 화면(RP-1 사유 선택)이 나오면 연결한다
-      setToast({ title: '신고하기는 준비 중이에요' });
+      router.push({ pathname: '/chat/[id]/report', params: { id: room.id } });
       return;
     }
     const turnOn = key === 'notificationOn';
@@ -402,7 +437,10 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
           >
             {room.messages.map((message, index) => {
               const previous = room.messages[index - 1];
-              const showDate = !previous || isDifferentDay(previous.sentAt, message.sentAt);
+              // 전송에 실패한 메시지는 맨 아래에 남아서, 지난 날짜가 다시 나오지 않게 한다
+              const showDate =
+                !previous ||
+                (!message.outbox?.failed && isDifferentDay(previous.sentAt, message.sentAt));
               return (
                 <Fragment key={message.id}>
                   {showDate ? <DateDivider date={message.sentAt} /> : null}
@@ -421,6 +459,9 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
                         params: { id: room.id, messageId },
                       })
                     }
+                    onOpenPost={openPost}
+                    onResend={chat.resend}
+                    onDiscard={chat.discard}
                     onCompleteExchange={setCompletingId}
                     onCancelExchange={setFailingId}
                   />
@@ -438,12 +479,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
           // CH-2 inputDisabledReason: 입력창 대신 안내
           <ChatInputNotice message={inputDisabledMessage} />
         ) : (
-          <ChatInput
-            onSend={(text) => {
-              Promise.resolve(chat.sendText(text)).catch(showError);
-            }}
-            onPlusPress={() => setMenuOpen(true)}
-          />
+          <ChatInput onSend={chat.sendText} onPlusPress={() => setMenuOpen(true)} />
         )}
       </KeyboardAvoidingView>
 

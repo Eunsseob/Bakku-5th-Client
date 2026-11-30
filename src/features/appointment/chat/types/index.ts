@@ -43,6 +43,13 @@ type MessageBase = {
   sender: 'me' | 'other';
   /** ISO 시각 */
   sentAt: string;
+  /** 서버에 아직 저장되지 않은 내 메시지 */
+  outbox?: {
+    id: string;
+    failed: boolean;
+    /** [다시 보내기] [삭제] 를 붙일 말풍선. 사진 여러 장이면 마지막 사진에만 붙인다 */
+    showActions: boolean;
+  };
 };
 
 export type Appointment = {
@@ -79,6 +86,10 @@ export type ChatMessage =
   | (MessageBase & { type: 'request'; items: ExchangeItem[] })
   /** 서버 시스템 메시지 (가운데 회색 안내). boxed: 상대가 나갔을 때처럼 회색 칸 안에 (E6-3) */
   | (MessageBase & { type: 'system'; text: string; boxed?: boolean })
+  /** E-2-7 · E-2-8 게시글 수정 카드. sender: 수정한 사람. postId: 삭제된 글이면 없다 */
+  | (MessageBase & { type: 'postUpdated'; text: string; postId?: number })
+  /** E-2-9 게시글 삭제 카드. sender: 삭제한 사람 */
+  | (MessageBase & { type: 'postDeleted' })
   | (MessageBase & {
       type: 'proposal';
       appointment: Appointment;
@@ -99,6 +110,8 @@ export type ChatRoomDetail = {
   id: string;
   partner: { nickname: string; exchangeCount: number };
   post: {
+    /** 글 ID. 목업이거나 삭제된 글이면 없다 */
+    id?: number;
     title: string;
     thumbnailUrl?: string;
     /** 내놓은 물건 요약 (예: 우사기 키링 외 3개) */
