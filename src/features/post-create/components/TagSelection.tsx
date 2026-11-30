@@ -1,4 +1,5 @@
-import { Button, Divider, Icon, TopNavigation } from '@/shared/components';
+import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
+import { Button, Divider, Icon, Toast, TopNavigation } from '@/shared/components';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
@@ -19,6 +20,8 @@ import { getTagSuggestions } from '../api/tagSuggestions';
 import { useWriteTagsStore } from '../store/useWriteTagsStore';
 
 const maxTagLength = 20;
+const maxTags = 5;
+const maxTagsMessage = '태그는 최대 5개까지 추가할 수 있어요.';
 const tagLengthMessage = '태그는 공백과 앞의 #을 제외하고 20자까지 입력할 수 있어요.';
 
 export default function TagSelection({ editing = false }: { editing?: boolean }) {
@@ -31,7 +34,7 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
   const sessionId = useAuthStore((state) => state.sessionId);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
-  const [message, setMessage] = useState('');
+  const [toast, setToast] = useToastMessage();
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const value = query.normalize('NFC').replace(/\s/g, '').replace(/^#+/, '');
   const tooLong = [...value].length > maxTagLength;
@@ -72,27 +75,18 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
       : [];
   const addTag = (tag: string) => {
     if (tags.some((selected) => selected.toLowerCase() === tag.toLowerCase())) return;
-    if (tags.length >= 5) {
-      setMessage('태그는 최대 5개까지 추가할 수 있어요.');
+    if (tags.length >= maxTags) {
+      setToast(maxTagsMessage);
       return;
     }
     setTags([...tags, tag]);
     setQuery('');
-    setMessage('');
   };
+  const tagCount = tags.length;
   const finish = () => {
-    if (tooLong) return;
-    let selectedTags = tags;
-    if (value && !tags.some((tag) => tag.toLowerCase() === value.toLowerCase())) {
-      if (tags.length >= 5) {
-        setMessage('태그는 최대 5개까지 추가할 수 있어요.');
-        return;
-      }
-      selectedTags = [...tags, value];
-    }
     const draft = useWriteTagsStore.getState();
-    if (editing) draft.setEditTags(selectedTags);
-    else draft.setTags(selectedTags);
+    if (editing) draft.setEditTags(tags);
+    else draft.setTags(tags);
     router.back();
   };
 
@@ -100,7 +94,7 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       className="flex-1 bg-white"
-      style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }}
+      style={{ paddingLeft: insets.left, paddingRight: insets.right }}
     >
       <Stack.Screen options={{ headerShown: false }} />
       <TopNavigation type="screen" title="태그 추가" onBack={() => router.back()} />
@@ -117,14 +111,11 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
           </Text>
           <TextInput
             value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              setMessage('');
-            }}
+            onChangeText={setQuery}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            accessibilityLabel="태그 입력, 최대 5개"
-            placeholder="태그 입력 (최대 5개)"
+            accessibilityLabel="태그 입력"
+            placeholder="태그 입력"
             placeholderTextColor="#99A1AF"
             className="min-w-0 flex-1 p-0 font-sans text-[16px] leading-[26px] text-[#364153]"
             style={{ minWidth: 0, flexShrink: 1, includeFontPadding: false }}
@@ -143,10 +134,7 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
                 hitSlop={8}
                 className="size-6 items-center justify-center"
                 accessibilityLabel="태그 입력 지우기"
-                onPress={() => {
-                  setQuery('');
-                  setMessage('');
-                }}
+                onPress={() => setQuery('')}
               >
                 <Icon icon={XCircleIcon} size="xl" weight="fill" color="#6A7282" />
               </Pressable>
@@ -177,7 +165,7 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
                 hitSlop={6}
                 onPress={() => {
                   setTags(tags.filter((selected) => selected !== tag));
-                  setMessage('');
+                  setToast(null);
                 }}
               >
                 <Text
@@ -198,12 +186,12 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
             ))}
           </View>
         )}
-        {(tooLong || !!message) && (
+        {tooLong && (
           <Text
             accessibilityRole="alert"
             className="mx-4 mt-3 font-sans text-[13px] leading-5 text-red-600"
           >
-            {tooLong ? tagLengthMessage : message}
+            {tagLengthMessage}
           </Text>
         )}
         {canSuggest && suggestions.isError && (
@@ -254,15 +242,33 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
           </Text>
         )}
       </ScrollView>
-      <View className="shrink-0 bg-white px-4 pb-2 pt-3">
-        <Button
-          hierarchy="primary"
-          onPress={finish}
-          className="!h-[52px] self-stretch !rounded-xl !bg-[#364153]"
-        >
-          선택 완료
-        </Button>
+      <View
+        className="shrink-0 bg-white px-4"
+        style={{
+          paddingTop: tagCount > 0 ? 12 : 0,
+          paddingBottom: Math.max(34, insets.bottom) + (tagCount > 0 ? 8 : 0),
+        }}
+      >
+        {tagCount > 0 && (
+          <Button
+            hierarchy="primary"
+            size="lg"
+            onPress={finish}
+            className="self-stretch !bg-[#000212D1]"
+          >
+            {`태그 ${tagCount}개 추가하기`}
+          </Button>
+        )}
       </View>
+      {toast && (
+        <View
+          pointerEvents="none"
+          className="absolute bottom-[114px]"
+          style={{ left: insets.left + 8, right: insets.right + 8 }}
+        >
+          <Toast title={toast} className="min-h-11 !bg-[#2E303D]" />
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }

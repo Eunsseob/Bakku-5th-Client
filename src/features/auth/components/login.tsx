@@ -1,16 +1,39 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useRouter } from 'expo-router';
+import { Modal } from '@/shared/components/display/Modal';
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { useAuthStore } from '@/shared/api/useAuthStore';
-import { type SocialCredential, type SocialProvider, socialLogin } from '../api/socialLogin';
+import {
+  type SocialCredential,
+  type SocialProvider,
+  socialLogin,
+  SocialLoginRestrictedError,
+} from '../api/socialLogin';
 import { useSignupStore } from '../store/useSignupStore';
 import { enterMainAfterAuth } from '../utils/enterMainAfterAuth';
 import LoginLayout from './LoginLayout';
 
+const restrictionMessages = {
+  MEMBER_002: {
+    title: '아직 다시 가입할 수 없어요',
+    description: '탈퇴 후 7일이 지나야 같은 계정으로 다시 가입할 수 있어요.',
+  },
+  MEMBER_003: {
+    title: '이용이 정지된 계정이에요',
+    description:
+      '운영 정책 위반이 반복되어 이용이 정지되었어요. 이의가 있으면 고객 지원 이메일로 문의해 주세요',
+  },
+};
+
 export default function Login() {
   const router = useRouter();
+  const [restrictionCode, setRestrictionCode] = useState<SocialLoginRestrictedError['code'] | null>(
+    null,
+  );
+  const restriction = restrictionCode ? restrictionMessages[restrictionCode] : undefined;
+  const closeRestrictionModal = () => setRestrictionCode(null);
   // Apple 로그인은 iOS 에서만 지원된다 (Android · 웹은 false)
   const [appleAvailable, setAppleAvailable] = useState(false);
   useEffect(() => {
@@ -19,10 +42,13 @@ export default function Login() {
       .catch(() => setAppleAvailable(false));
   }, []);
   const authenticate = async (provider: SocialProvider, credential: SocialCredential) => {
-    const { signupToken, accessToken, refreshToken, deviceId } = await socialLogin(
-      provider,
-      credential,
-    );
+    const result = await socialLogin(provider, credential).catch((error: unknown) => {
+      if (!(error instanceof SocialLoginRestrictedError)) throw error;
+      setRestrictionCode(error.code);
+      return null;
+    });
+    if (!result) return;
+    const { signupToken, accessToken, refreshToken, deviceId } = result;
     const signup = useSignupStore.getState();
     if (signupToken) {
       signup.reset();
@@ -104,10 +130,20 @@ export default function Login() {
     }
   };
   return (
-    <LoginLayout
-      onKakao={handleKakaoLogin}
-      onNaver={handleNaverLogin}
-      onApple={appleAvailable ? handleAppleLogin : undefined}
-    />
+    <>
+      <LoginLayout
+        onKakao={handleKakaoLogin}
+        onNaver={handleNaverLogin}
+        onApple={appleAvailable ? handleAppleLogin : undefined}
+      />
+      <Modal
+        visible={restriction !== undefined}
+        title={restriction?.title}
+        description={restriction?.description}
+        maxWidth={311}
+        primary={{ label: '확인', onPress: closeRestrictionModal }}
+        onRequestClose={closeRestrictionModal}
+      />
+    </>
   );
 }

@@ -3,16 +3,19 @@ export function formatBirthDate(value: string): string {
   return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)].filter(Boolean).join(' . ');
 }
 
+export const invalidNicknameCharactersMessage =
+  '닉네임은 띄어쓰기 없이 한글, 영문, 숫자만 가능해요.';
+
 export function validateNickname(value: string): string | null {
-  const nickname = value.trim();
+  if (/[^가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9]/.test(value)) return invalidNicknameCharactersMessage;
+  const nickname = value;
   if (nickname.length < 2) return '닉네임은 2자 이상 입력해주세요.';
   if (nickname.length > 10) return '닉네임은 10자 이하로 입력해주세요.';
   return null;
 }
 
 export function validateBirthDate(value: string, today = new Date()): string | null {
-  if (!/^\d{4}\s*\.\s*\d{2}\s*\.\s*\d{2}$/.test(value))
-    return '생년월일을 YYYY . MM . DD 형식으로 입력해 주세요.';
+  if (!/^\d{4}\s*\.\s*\d{2}\s*\.\s*\d{2}$/.test(value)) return '생년월일을 입력해주세요.';
   const [year, month, day] = value.split(/\s*\.\s*/).map(Number);
   const date = new Date(year, month - 1, day);
   if (

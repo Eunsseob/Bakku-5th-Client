@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { uuid } from 'expo';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -13,8 +14,11 @@ import {
 } from '@/features/home/api/postDetail';
 import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/api/useAuthStore';
+import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
+import { Modal } from '@/shared/components/display/Modal';
 import {
   createPost,
+  PostImageValidationError,
   postCategories,
   postSubmitError,
   updatePost,
@@ -32,8 +36,10 @@ import type { MapPoint } from '@/features/home/components/MapCanvas';
 
 export default function WritePost({
   originalPost: initialPost,
+  onDiscardDraft,
 }: {
   originalPost?: PostDetailResponse;
+  onDiscardDraft?: () => void;
 }) {
   const [originalPost] = useState(initialPost);
   const editing = !!originalPost;
@@ -63,7 +69,6 @@ export default function WritePost({
   const [conditions, setConditions] = useState([originalPost?.opened ? '개봉' : '미개봉']);
   const [wanted, setWanted] = useState(originalPost?.wantedItem ?? '');
   const [anyItem, setAnyItem] = useState(editing && originalPost.wantedItem === null);
-  const [quantity, setQuantity] = useState('1:1만');
   const [location, setLocation] = useState(originalPost?.place.name ?? '');
   const [locationDetail, setLocationDetail] = useState(originalPost?.place.memo ?? '');
   const [regionName, setRegionName] = useState(originalPost?.place.regionName ?? '');
@@ -72,12 +77,14 @@ export default function WritePost({
       ? { latitude: originalPost.place.lat, longitude: originalPost.place.lng }
       : undefined,
   );
-  const [exchangeMode, setExchangeMode] = useState<boolean | null>(null);
-  const onsite = exchangeMode === true;
+  const [onsite, setOnsite] = useState(true);
   const totalSteps = !editing && onsite ? 4 : 3;
   const [minutes, setMinutes] = useState(0);
   const [description, setDescription] = useState(originalPost?.description ?? '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [toast, setToast] = useToastMessage();
   const submitting = useRef(false);
   const uploadedImages = useRef<{ sessionId: number; photos: string; keys: string[] } | null>(null);
   const publishAttempt = useRef<{ body: string; key: string } | null>(null);
@@ -89,24 +96,28 @@ export default function WritePost({
     postTitle.length <= 40 &&
     !!category &&
     conditions.length > 0 &&
-    (anyItem || (!!wanted.trim() && !!quantity)) &&
+    (anyItem || !!wanted.trim()) &&
     !!location.trim() &&
     !!regionName &&
     !!locationPoint &&
     (memo.length === 0 || memo.length >= 2) &&
-    (editing ||
-      (exchangeMode !== null &&
-        (!onsite || (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440))));
+    (editing || !onsite || (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440));
   const returnToDetail = (id: number) => {
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: '/post/[id]', params: { id: String(id) } });
   };
-  const quit = () => {
+  const requestQuit = () => {
+    if (!submitting.current) setShowDiscardConfirm(true);
+  };
+  const closeDiscardConfirm = () => setShowDiscardConfirm(false);
+  const discard = () => {
     if (submitting.current) return;
+    closeDiscardConfirm();
     if (originalPost) {
       returnToDetail(originalPost.id);
       return;
     }
+    onDiscardDraft?.();
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -130,7 +141,22 @@ export default function WritePost({
         uploadedImages.current?.photos !== photoFingerprint ||
         uploadedImages.current.sessionId !== sessionId
       ) {
-        const keys = newPhotos.length ? await uploadPostImages(newPhotos) : [];
+        let keys: string[] = [];
+        if (newPhotos.length) {
+          setIsUploadingPhotos(true);
+          try {
+            keys = await uploadPostImages(newPhotos);
+          } catch (error) {
+            const status = isAxiosError(error) ? error.response?.status : undefined;
+            if (error instanceof PostImageValidationError || status === 413 || status === 415) {
+              setToast('올릴 수 없는 사진이에요');
+              return;
+            }
+            throw error;
+          } finally {
+            setIsUploadingPhotos(false);
+          }
+        }
         uploadedImages.current = { sessionId, photos: photoFingerprint, keys };
       }
       if (useAuthStore.getState().sessionId !== sessionId)
@@ -234,7 +260,6 @@ export default function WritePost({
         photos,
         tags,
         condition: conditions,
-        quantity: anyItem ? '' : quantity,
         location,
         locationDetail,
         locationPoint,
@@ -255,27 +280,23 @@ export default function WritePost({
       setIsSubmitting(false);
     }
   };
-  if (step === 1 || step === 2) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
+  const renderStep = () => {
+    if (step === 1 || step === 2) {
+      return (
         <ExchangeTiming
           step={step}
           minutes={minutes}
           onDurationSelect={setMinutes}
-          onsite={exchangeMode}
-          onSelect={setExchangeMode}
-          onQuit={quit}
-          onBack={() => (step === 2 ? setStep(1) : quit())}
+          onsite={onsite}
+          onSelect={setOnsite}
+          onQuit={requestQuit}
+          onBack={step === 2 ? () => setStep(1) : discard}
           onNext={() => setStep(step === 1 && onsite ? 2 : 3)}
         />
-      </>
-    );
-  }
-  if (step === 3) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
+      );
+    }
+    if (step === 3) {
+      return (
         <ExchangeGoods
           editing={editing}
           progress={{ current: totalSteps - 2, total: totalSteps }}
@@ -297,17 +318,14 @@ export default function WritePost({
           onConditionChange={(value) => setConditions([value])}
           description={description}
           onDescriptionChange={setDescription}
-          onQuit={quit}
-          onBack={() => (editing ? quit() : setStep(onsite ? 2 : 1))}
+          onQuit={requestQuit}
+          onBack={() => (editing ? requestQuit() : setStep(onsite ? 2 : 1))}
           onNext={() => setStep(4)}
         />
-      </>
-    );
-  }
-  if (step === 4) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
+      );
+    }
+    if (step === 4) {
+      return (
         <ExchangeWanted
           editing={editing}
           progress={{ current: totalSteps - 1, total: totalSteps }}
@@ -315,18 +333,13 @@ export default function WritePost({
           onWantedChange={setWanted}
           anyItem={anyItem}
           onAnyItemChange={setAnyItem}
-          quantity={quantity}
-          onQuantityChange={setQuantity}
-          onQuit={quit}
+          onQuit={requestQuit}
           onBack={() => setStep(3)}
           onNext={() => setStep(5)}
         />
-      </>
-    );
-  }
-  return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
+      );
+    }
+    return (
       <ExchangePlace
         editing={editing}
         progress={{ current: totalSteps, total: totalSteps }}
@@ -341,11 +354,29 @@ export default function WritePost({
         }}
         onDetailChange={setLocationDetail}
         submitting={isSubmitting}
-        onQuit={quit}
+        uploadingPhotos={isUploadingPhotos}
+        toast={toast}
+        onQuit={requestQuit}
         onBack={() => {
           if (!submitting.current) setStep(4);
         }}
         onSubmit={submit}
+      />
+    );
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      {renderStep()}
+      <Modal
+        visible={showDiscardConfirm}
+        title="작성을 중단할까요?"
+        description="작성된 내용은 저장되지 않아요."
+        primary={{ label: '작성 중단', feedback: 'destructive', onPress: discard }}
+        secondary={{ label: '취소', onPress: closeDiscardConfirm }}
+        maxWidth={311}
+        onRequestClose={closeDiscardConfirm}
       />
     </>
   );

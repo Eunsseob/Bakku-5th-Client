@@ -60,6 +60,7 @@ type ScreenProps = CommonProps & {
   onBack?: () => void;
   /** 왼쪽 버튼 모양. 아래에서 올라오는 화면은 'close'(X) */
   backType?: 'back' | 'close';
+  backIconColor?: string;
   /** 오른쪽 텍스트 버튼 */
   trailingLabel?: string;
   onTrailingPress?: () => void;
@@ -154,16 +155,23 @@ function HomeBar({ title, onTitlePress, actions = [] }: HomeProps) {
 function BackButton({
   onBack,
   backType = 'back',
+  color,
 }: {
   onBack: () => void;
   backType?: 'back' | 'close';
+  color?: string;
 }) {
   return (
     <View className="p-2.5">
       {backType === 'close' ? (
-        <IconButton icon={XIcon} accessibilityLabel="닫기" onPress={onBack} />
+        <IconButton icon={XIcon} color={color} accessibilityLabel="닫기" onPress={onBack} />
       ) : (
-        <IconButton icon={CaretLeftIcon} accessibilityLabel="뒤로 가기" onPress={onBack} />
+        <IconButton
+          icon={CaretLeftIcon}
+          color={color}
+          accessibilityLabel="뒤로 가기"
+          onPress={onBack}
+        />
       )}
     </View>
   );
@@ -200,6 +208,7 @@ function ScreenBar({
   description,
   onBack,
   backType = 'back',
+  backIconColor,
   trailingLabel,
   onTrailingPress,
   actions = [],
@@ -230,7 +239,7 @@ function ScreenBar({
           ) : null}
         </View>
       ) : null}
-      {onBack ? <BackButton onBack={onBack} backType={backType} /> : <View />}
+      {onBack ? <BackButton onBack={onBack} backType={backType} color={backIconColor} /> : <View />}
       {trailingLabel ? (
         <View className="px-2.5 py-3">
           <LabelButton hierarchy="tertiary" size="md" onPress={onTrailingPress}>

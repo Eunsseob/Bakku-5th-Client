@@ -44,7 +44,11 @@ export function formatDistance(meters: number): string {
 
 function MetaText({ children }: { children: string }) {
   return (
-    <Text numberOfLines={1} className="font-sans text-label-sm font-normal text-object-assistive">
+    <Text
+      numberOfLines={1}
+      className="font-sans text-label-sm font-normal text-object-assistive"
+      style={{ includeFontPadding: false, letterSpacing: -0.12 }}
+    >
       {children}
     </Text>
   );
@@ -89,6 +93,7 @@ export function SearchListResult({
               <Text
                 numberOfLines={1}
                 className="font-sans text-label-lg font-normal text-object-bolder"
+                style={{ includeFontPadding: false }}
               >
                 {title}
               </Text>

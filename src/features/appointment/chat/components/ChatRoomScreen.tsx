@@ -147,6 +147,7 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
   /** 교환하지 못한 이유 시트(F-1-3)를 띄운 교환 완료 확인 카드 */
   const [failingId, setFailingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const leaving = useRef(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
@@ -269,12 +270,16 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
   };
 
   const leaveRoom = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
     setLeaveOpen(false);
     try {
       await chat.leave();
-      router.back();
+      router.dismissTo('/(main)/chat');
     } catch {
       showError();
+    } finally {
+      leaving.current = false;
     }
   };
 

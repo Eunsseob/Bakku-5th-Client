@@ -9,8 +9,8 @@ export const MOCK_PROFILE = {
 };
 
 export const GENDER_OPTIONS = [
-  { value: 'female', label: '여성' },
   { value: 'male', label: '남성' },
+  { value: 'female', label: '여성' },
 ] as const;
 
 export const MOCK_WISHLIST = [

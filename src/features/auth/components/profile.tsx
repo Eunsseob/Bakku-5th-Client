@@ -1,12 +1,11 @@
-import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft';
-import { Button, IconButton } from '@/shared/components';
+import { Button, Chip, TopNavigation } from '@/shared/components';
 import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -23,17 +22,24 @@ import {
 import { useSignupStore } from '@/features/auth/store/useSignupStore';
 import {
   formatBirthDate,
+  invalidNicknameCharactersMessage,
   validateBirthDate,
   validateNickname,
 } from '@/features/auth/utils/profileValidation';
 
+import { completeSignupFromDraft } from '../utils/completeSignupFromDraft';
+import { enterMainAfterAuth } from '../utils/enterMainAfterAuth';
+import { requestNotificationPermission } from '../utils/requestNotificationPermission';
+
 const font = { fontFamily: 'Pretendard', includeFontPadding: false };
-const inputStyle = { ...font, lineHeight: 26, paddingVertical: 0, borderWidth: 2 };
+const inputClassName = 'mt-3 h-[50px] rounded-lg px-[13px] text-[16px] text-[#232531]';
+const helperClassName = 'mt-[6px] text-[14px] leading-5 tracking-[-0.14px]';
+const inputStyle = { ...font, lineHeight: 26, paddingVertical: 0, borderWidth: 1 };
 
 function inputColors(focused: boolean, invalid: boolean) {
-  if (focused) return { borderColor: '#000419AA', backgroundColor: '#FFFFFF' };
   if (invalid) return { borderColor: '#EC0042', backgroundColor: '#FFF1EF' };
-  return { borderColor: '#D1D5DC', backgroundColor: '#FFFFFF' };
+  if (focused) return { borderColor: '#000419AA', backgroundColor: '#FFFFFF' };
+  return { borderColor: '#00144831', backgroundColor: '#FFFFFF' };
 }
 
 type ProfileProps = { onBack?: () => void };
@@ -43,24 +49,62 @@ type NicknameCheck = { nickname: string } & (
 
 export default function Profile({ onBack }: ProfileProps) {
   const insets = useSafeAreaInsets();
-  const headerHeight = Math.max(34, 78 - insets.top);
   const { profile, setProfile } = useSignupStore();
   const [touched, setTouched] = useState({ nickname: false, birthDate: false });
   const [focused, setFocused] = useState<'nickname' | 'birthDate' | null>(null);
   const [nicknameCheck, setNicknameCheck] = useState<NicknameCheck | null>(null);
   const [nicknameRetry, setNicknameRetry] = useState(0);
+  const pendingContinue = useRef(false);
+  const submitting = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const nickname = profile.nickname.trim();
-  const nicknameFormatError = validateNickname(nickname);
+  const nicknameFormatError = validateNickname(profile.nickname);
   const currentCheck = nicknameCheck?.nickname === nickname ? nicknameCheck : null;
   const nicknameError =
     nicknameFormatError ?? (currentCheck?.status === 'unavailable' ? currentCheck.message : null);
   const birthDateError = validateBirthDate(profile.birthDate);
-  const canContinue = !nicknameError && !birthDateError && currentCheck?.status === 'available';
   const showNicknameError =
-    focused !== 'nickname' &&
-    !!nicknameError &&
-    (touched.nickname || currentCheck?.status === 'unavailable');
+    nicknameError === invalidNicknameCharactersMessage ||
+    (focused !== 'nickname' &&
+      !!nicknameError &&
+      (touched.nickname || currentCheck?.status === 'unavailable'));
   const showBirthDateError = focused !== 'birthDate' && touched.birthDate && !!birthDateError;
+
+  const finishSignup = useCallback(async () => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setIsSubmitting(true);
+    try {
+      await completeSignupFromDraft();
+      const allowed = await requestNotificationPermission();
+      useSignupStore.getState().setNotificationsEnabled(allowed);
+      enterMainAfterAuth();
+    } catch (error) {
+      Alert.alert('가입 완료 실패', error instanceof Error ? error.message : '다시 시도해 주세요.');
+    } finally {
+      submitting.current = false;
+      setIsSubmitting(false);
+    }
+  }, []);
+
+  const handleContinue = () => {
+    if (submitting.current) return;
+    Keyboard.dismiss();
+    setFocused(null);
+    setTouched({ nickname: true, birthDate: true });
+    if (nicknameError || birthDateError) return;
+
+    if (currentCheck?.status === 'available') {
+      void finishSignup();
+      return;
+    }
+
+    pendingContinue.current = true;
+    if (currentCheck?.status === 'failed') {
+      setNicknameCheck(null);
+      setNicknameRetry((attempt) => attempt + 1);
+    }
+  };
 
   useEffect(() => {
     if (nicknameFormatError) return;
@@ -79,8 +123,13 @@ export default function Profile({ onBack }: ProfileProps) {
                 message: nicknameUnavailableMessage(result.reason),
               },
         );
+        if (pendingContinue.current) {
+          pendingContinue.current = false;
+          if (result.available) void finishSignup();
+        }
       } catch (error) {
         if (!controller.signal.aborted) {
+          pendingContinue.current = false;
           setNicknameCheck({ nickname, status: 'failed', message: nicknameCheckError(error) });
         }
       }
@@ -90,45 +139,35 @@ export default function Profile({ onBack }: ProfileProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [nickname, nicknameFormatError, nicknameRetry]);
+  }, [finishSignup, nickname, nicknameFormatError, nicknameRetry]);
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       className="flex-1 bg-white"
       style={{
-        paddingTop: insets.top,
-        paddingBottom: insets.bottom,
         paddingLeft: insets.left,
         paddingRight: insets.right,
       }}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <View className="items-center justify-center" style={{ height: headerHeight }}>
-        <Text
-          style={font}
-          className="text-center text-[16px] leading-[22px] tracking-[-0.16px] text-[#030712]"
-        >
-          프로필 설정
-        </Text>
-        <IconButton
-          icon={CaretLeftIcon}
-          size="xl"
-          accessibilityLabel="이전 단계"
-          onPress={() => {
-            Keyboard.dismiss();
-            if (onBack) onBack();
-            else router.back();
-          }}
-          className="absolute left-4 h-11 w-6 items-center justify-center self-center"
-        />
-      </View>
+      <TopNavigation
+        type="screen"
+        title="프로필 설정"
+        onBack={() => {
+          if (submitting.current) return;
+          pendingContinue.current = false;
+          Keyboard.dismiss();
+          if (onBack) onBack();
+          else router.back();
+        }}
+      />
       <ScrollView
         className="flex-1"
         style={{ minHeight: 0 }}
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: Math.max(0, 132 - insets.top - headerHeight),
+          paddingTop: 32,
           paddingBottom: 24,
         }}
         keyboardShouldPersistTaps="handled"
@@ -136,21 +175,24 @@ export default function Profile({ onBack }: ProfileProps) {
       >
         <View className="w-full">
           <Text
+            accessibilityRole="header"
             style={font}
             className="text-[28px] leading-[36px] tracking-[-0.56px] text-[#2E303D]"
           >
             어떻게 불러드릴까요?
           </Text>
-          <View className="mt-4">
-            <Text style={font} className="text-[14px] leading-5 tracking-[-0.14px] text-[#030712]">
+          <View className="mt-10">
+            <Text style={font} className="text-[14px] leading-5 tracking-[-0.14px] text-[#1A1B27]">
               닉네임
             </Text>
             <TextInput
+              editable={!isSubmitting}
               accessibilityLabel="닉네임"
               placeholder="사용하실 닉네임을 입력하세요"
-              placeholderTextColor="#99A1AF"
+              placeholderTextColor="#000A3161"
               value={profile.nickname}
               onChangeText={(value) => {
+                if (value !== profile.nickname) pendingContinue.current = false;
                 if (value.trim() !== nickname) setNicknameCheck(null);
                 setProfile({ ...profile, nickname: value });
               }}
@@ -163,13 +205,13 @@ export default function Profile({ onBack }: ProfileProps) {
               autoCorrect={false}
               returnKeyType="done"
               style={[inputStyle, inputColors(focused === 'nickname', showNicknameError)]}
-              className="mt-3 h-[50px] rounded-lg px-3.5 text-[16px] text-[#364153]"
+              className={inputClassName}
             />
             {showNicknameError && (
               <Text
                 accessibilityLiveRegion="polite"
                 style={font}
-                className="mt-[6px] text-[11px] leading-[15px] text-[#EC0042]"
+                className={`${helperClassName} text-[#EC0042]`}
               >
                 {nicknameError}
               </Text>
@@ -183,40 +225,38 @@ export default function Profile({ onBack }: ProfileProps) {
                   setNicknameRetry((attempt) => attempt + 1);
                 }}
                 style={font}
-                className="mt-[6px] text-[12px] leading-5 text-[#EC0042]"
+                className={`${helperClassName} text-[#EC0042]`}
               >
                 {currentCheck.message} 다시 확인
               </Text>
             )}
-            {!nicknameFormatError && !currentCheck && (
-              <Text style={font} className="mt-[6px] text-[12px] leading-5 text-[#737380]">
-                닉네임 확인 중…
-              </Text>
-            )}
-            {currentCheck?.status === 'available' && (
+            {!nicknameFormatError && currentCheck?.status === 'available' && (
               <Text
                 accessibilityLiveRegion="polite"
                 style={font}
-                className="mt-[6px] text-[12px] leading-5 text-[#08763C]"
+                className={`${helperClassName} text-[#00051E8D]`}
               >
                 사용할 수 있는 닉네임이에요
               </Text>
             )}
           </View>
           <View className="mt-8">
-            <Text style={font} className="text-[14px] leading-5 tracking-[-0.14px] text-[#030712]">
+            <Text style={font} className="text-[14px] leading-5 tracking-[-0.14px] text-[#1A1B27]">
               생년월일
             </Text>
             <TextInput
+              editable={!isSubmitting}
               accessibilityLabel="생년월일"
               placeholder="YYYY. MM. DD"
-              placeholderTextColor="#99A1AF"
+              placeholderTextColor="#000A3161"
               value={profile.birthDate}
               maxLength={14}
               keyboardType="number-pad"
-              onChangeText={(value) =>
-                setProfile({ ...profile, birthDate: formatBirthDate(value) })
-              }
+              onChangeText={(value) => {
+                const birthDate = formatBirthDate(value);
+                if (birthDate !== profile.birthDate) pendingContinue.current = false;
+                setProfile({ ...profile, birthDate });
+              }}
               onFocus={() => setFocused('birthDate')}
               onBlur={() => {
                 setFocused((field) => (field === 'birthDate' ? null : field));
@@ -224,13 +264,13 @@ export default function Profile({ onBack }: ProfileProps) {
               }}
               returnKeyType="done"
               style={[inputStyle, inputColors(focused === 'birthDate', showBirthDateError)]}
-              className="mt-3 h-[50px] rounded-lg px-3.5 text-[16px] text-[#364153]"
+              className={inputClassName}
             />
             {showBirthDateError && (
               <Text
                 accessibilityLiveRegion="polite"
                 style={font}
-                className="mt-[6px] text-[11px] leading-[15px] text-[#EC0042]"
+                className={`${helperClassName} text-[#EC0042]`}
               >
                 {birthDateError}
               </Text>
@@ -244,20 +284,13 @@ export default function Profile({ onBack }: ProfileProps) {
               {GENDER_OPTIONS.map((option) => {
                 const selected = profile.gender === option.value;
                 return (
-                  <Pressable
+                  <Chip
                     key={option.value ?? 'none'}
-                    style={{
-                      minWidth: 53,
-                      minHeight: 36,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      paddingHorizontal: 12,
-                      paddingVertical: 4,
-                      borderWidth: 1,
-                      borderRadius: 8,
-                      borderColor: selected ? '#364153' : '#000D4B25',
-                      backgroundColor: selected ? '#364153' : '#FFFFFF',
-                    }}
+                    hierarchy="primary"
+                    variant={selected ? 'solid' : 'outlined'}
+                    size="md"
+                    className={selected ? 'min-w-[53px]' : 'min-w-[53px] !px-[13px]'}
+                    disabled={isSubmitting}
                     accessibilityRole="radio"
                     accessibilityLabel={option.label}
                     accessibilityState={{ checked: selected }}
@@ -266,34 +299,22 @@ export default function Profile({ onBack }: ProfileProps) {
                     }
                     hitSlop={{ top: 5, bottom: 5 }}
                   >
-                    <Text
-                      style={{ ...font, color: selected ? '#FFFFFF' : '#464855' }}
-                      className="text-center text-[14px] leading-5 tracking-[-0.14px]"
-                    >
-                      {option.label}
-                    </Text>
-                  </Pressable>
+                    {option.label}
+                  </Chip>
                 );
               })}
             </View>
           </View>
         </View>
       </ScrollView>
-      <View className="shrink-0 px-4 pb-2">
+      <View className="shrink-0 bg-white px-4 pt-2.5" style={{ paddingBottom: insets.bottom + 10 }}>
         <Button
           hierarchy="primary"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canContinue }}
-          disabled={!canContinue}
-          onPress={() => {
-            if (!canContinue) return;
-            Keyboard.dismiss();
-            setProfile({ ...profile, nickname: profile.nickname.trim() });
-            router.push('/(auth)/wishlist');
-          }}
-          className={`w-full self-center !rounded-xl ${canContinue ? '!bg-[#364153]' : '!bg-[#D1D5DC]'}`}
+          disabled={isSubmitting}
+          onPress={handleContinue}
+          className="self-stretch"
         >
-          다음
+          {isSubmitting ? '가입 완료 중…' : '계속하기'}
         </Button>
       </View>
     </KeyboardAvoidingView>

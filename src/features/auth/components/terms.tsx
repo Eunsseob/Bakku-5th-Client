@@ -93,7 +93,6 @@ export default function Terms() {
       className="flex-1 bg-white"
       style={{
         paddingTop: insets.top,
-        paddingBottom: insets.bottom,
         paddingLeft: insets.left,
         paddingRight: insets.right,
       }}
@@ -195,14 +194,13 @@ export default function Terms() {
           </View>
         )}
       </ScrollView>
-      <View className="shrink-0 px-4 pb-2">
+      <View className="shrink-0 bg-white px-4 pt-2.5" style={{ paddingBottom: insets.bottom + 10 }}>
         <Button
           hierarchy="primary"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canContinue }}
+          size="lg"
           disabled={!canContinue}
           onPress={continueToProfile}
-          className={`w-full self-center !rounded-xl ${canContinue ? '!bg-[#364153]' : '!bg-[#D1D5DC]'}`}
+          className="self-stretch"
         >
           계속하기
         </Button>
