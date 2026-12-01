@@ -68,6 +68,8 @@ export type AppointmentResponse = {
   scheduledAt: string | null;
   place: AppointmentPlaceResponse | null;
   items: AppointmentItemResponse[];
+  /** 약속을 취소한 사람. 취소된 약속(CANCELED)이 아니면 null */
+  canceledByUserId: number | null;
   confirmation: ConfirmationResponse | null;
   confirmedAt: string | null;
   createdAt: string;

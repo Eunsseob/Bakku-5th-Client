@@ -1,5 +1,3 @@
-import { uuid } from 'expo';
-
 import { apiData } from '@/shared/api/client';
 
 // Swagger chat: CH-1 ~ CH-7
@@ -10,6 +8,12 @@ export type CursorPage<T> = {
   /** 다음 페이지 커서. 마지막이면 null */
   nextCursor: string | null;
   hasNext: boolean;
+};
+
+/** CH-1 채팅 목록 */
+export type ChatRoomPage = CursorPage<ChatRoomSummaryResponse> & {
+  /** 안 읽은 메시지 수 합계 (채팅 탭 배지). 필터 · 페이지와 상관없이 전체 기준 */
+  totalUnreadCount: number;
 };
 
 export type ChatPostStatus = 'AVAILABLE' | 'RESERVED' | 'COMPLETED' | 'DELETED';
@@ -33,10 +37,17 @@ export type ChatRoomSummaryResponse = {
   notificationEnabled: boolean;
 };
 
-export type InputDisabledReason = 'OTHER_EXCHANGE_COMPLETED' | 'COUNTERPART_LEFT' | 'BLOCKED';
+export type InputDisabledReason =
+  | 'OTHER_EXCHANGE_COMPLETED'
+  | 'COUNTERPART_LEFT'
+  | 'BLOCKED'
+  | 'COUNTERPART_WITHDRAWN'
+  | 'COUNTERPART_RESTRICTED'
+  | 'MEMBER_RESTRICTED';
 
-/** 나가기 확인 팝업 종류 */
-export type LeaveImpact = 'NONE' | 'UNILATERAL_CANCEL' | 'UNILATERAL_CANCEL_IMMINENT';
+/** 나가기 확인 팝업 종류. COMPLETE_EXCHANGE: 교환 확인 중이라 나가면 교환 완료로 처리된다 */
+export type LeaveImpact =
+  'NONE' | 'UNILATERAL_CANCEL' | 'UNILATERAL_CANCEL_IMMINENT' | 'COMPLETE_EXCHANGE';
 
 /** CH-2 채팅방 상세 */
 export type ChatRoomResponse = {
@@ -110,9 +121,16 @@ export type LeaveChatRoomResponse = {
 
 const roomUrl = (chatRoomId: number) => `/v1/chat-rooms/${chatRoomId}`;
 
-/** CH-1 채팅 목록 (최근 메시지 시각 내림차순) */
-export function getChatRooms(params: { cursor?: string; size?: number } = {}) {
-  return apiData<CursorPage<ChatRoomSummaryResponse>>({
+/** CH-1 채팅 목록 (최근 메시지 시각 내림차순). status · direction 은 함께 적용되고, 생략하면 전체 */
+export function getChatRooms(
+  params: {
+    status?: 'RESERVED' | 'COMPLETED';
+    direction?: 'RECEIVED' | 'SENT';
+    cursor?: string;
+    size?: number;
+  } = {},
+) {
+  return apiData<ChatRoomPage>({
     method: 'GET',
     url: '/v1/members/me/chat-rooms',
     params,
@@ -136,12 +154,17 @@ export function getMessages(
   });
 }
 
-/** CH-4 텍스트 보내기. 사진(imageKeys)은 업로드 API 가 붙으면 추가 */
-export function sendTextMessage(chatRoomId: number, text: string) {
+/** imageKeys: 먼저 올린 사진(IMG-1, purpose CHAT) 1~5장 */
+export type SendMessageRequest = { clientMessageId: string } & (
+  { type: 'TEXT'; text: string } | { type: 'IMAGE'; imageKeys: string[] }
+);
+
+/** CH-4 보내기. 같은 clientMessageId 로 다시 보내면 새로 저장하지 않고 기존 메시지를 돌려준다 */
+export function sendMessage(chatRoomId: number, body: SendMessageRequest) {
   return apiData<MessageResponse>({
     method: 'POST',
     url: `${roomUrl(chatRoomId)}/messages`,
-    data: { clientMessageId: uuid.v4(), type: 'TEXT', text },
+    data: body,
   });
 }
 
@@ -166,6 +189,22 @@ export function updateRoomNotification(chatRoomId: number, enabled: boolean) {
 /** CH-7 채팅방 나가기. 나간 방에는 다시 들어올 수 없다 */
 export function leaveChatRoom(chatRoomId: number) {
   return apiData<LeaveChatRoomResponse>({ method: 'POST', url: `${roomUrl(chatRoomId)}/leave` });
+}
+
+export type ReportReasonCode =
+  'SALES_INDUCEMENT' | 'EXTERNAL_TRADE' | 'INAPPROPRIATE_CONTENT' | 'FRAUD' | 'OTHER';
+
+/** Swagger user RP-1 채팅방 신고. 같은 방은 한 번만 신고할 수 있다. detail 은 OTHER 일 때만 (1~300자) */
+export function reportChatRoom(
+  chatRoomId: number,
+  reason: ReportReasonCode,
+  detail: string | null,
+) {
+  return apiData<{ reportId: number }>({
+    method: 'POST',
+    url: '/v1/reports',
+    data: { targetType: 'CHAT_ROOM', targetId: chatRoomId, reason, detail },
+  });
 }
 
 /**

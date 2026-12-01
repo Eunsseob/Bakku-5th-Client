@@ -52,14 +52,12 @@ export function NotificationBadge({
 /**
  * 아이콘의 오른쪽 위 모서리에 배지를 붙인다.
  * Figma: 배지의 가로 중심은 아이콘 오른쪽 끝, 윗변은 아이콘 윗변에 맞춘다.
+ * 너비 48 의 가운데를 아이콘 오른쪽 끝에 둔다. 너비가 0 이면 숫자가 세로로 줄바꿈된다.
  * 부모는 아이콘 크기의 영역이어야 한다 (예: `<View className="size-6">`).
  */
 export function IconBadgeAnchor({ children }: { children: ReactNode }) {
   return (
-    <View
-      className="absolute right-0 top-0 w-0 items-center overflow-visible"
-      style={{ pointerEvents: 'none' }}
-    >
+    <View className="absolute -right-6 top-0 w-12 items-center" style={{ pointerEvents: 'none' }}>
       {children}
     </View>
   );

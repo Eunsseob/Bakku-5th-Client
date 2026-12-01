@@ -33,7 +33,8 @@ export type TopNavigationTab = {
 
 type TabsProps = {
   items: TopNavigationTab[];
-  selectedKey: string;
+  /** 함께 적용되는 필터면 여러 개 */
+  selectedKey: string | readonly string[];
   onSelect: (key: string) => void;
 };
 
@@ -106,7 +107,8 @@ function Tabs({ items, selectedKey, onSelect }: TabsProps) {
       contentContainerClassName="gap-2 px-4 py-1"
     >
       {items.map((tab) => {
-        const selected = tab.key === selectedKey;
+        const selected =
+          typeof selectedKey === 'string' ? tab.key === selectedKey : selectedKey.includes(tab.key);
         return (
           <Chip
             key={tab.key}

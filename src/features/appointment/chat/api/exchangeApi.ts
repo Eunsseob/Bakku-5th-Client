@@ -4,7 +4,7 @@ import { apiData } from '@/shared/api/client';
 import type { ChatPostStatus } from './chatApi';
 
 // Swagger exchange: 채팅방에서 쓰는 것만
-// (E-2 교환 상세 · A-1 제안 · A-3 현재 약속 · A-4 수락 · A-5 거절 · A-6 철회)
+// (E-2 교환 상세 · A-1 제안 · A-3 현재 약속 · A-4 수락 · A-5 거절 · A-6 철회 · A-8 취소)
 
 export type PostSummaryResponse = {
   id: number;
@@ -31,6 +31,12 @@ export type OfferedItemResponse = {
   imageUrls: string[] | null;
 };
 
+/**
+ * 약속 버튼 상태. PROPOSE_DISABLED: 글이 다른 곳에 묶였거나 삭제돼 누를 수 없음
+ * CANCEL: 약속이 확정됐고 교환 확인 전 · NONE: 교환 확인이 시작됐거나 교환이 끝남
+ */
+export type AppointmentButton = 'PROPOSE' | 'PROPOSE_DISABLED' | 'CANCEL' | 'NONE';
+
 /** E-2 교환 상세 */
 export type ExchangeResponse = {
   id: number;
@@ -42,8 +48,7 @@ export type ExchangeResponse = {
   offerType: 'POST' | 'NEW';
   offeredItems: OfferedItemResponse[];
   chatRoomId: number;
-  /** 입력창 위 버튼 상태 */
-  appointmentButton: 'PROPOSE' | 'PROPOSE_DISABLED' | 'CANCEL' | 'NONE';
+  appointmentButton: AppointmentButton;
   createdAt: string;
 };
 
@@ -72,11 +77,13 @@ export function getExchange(exchangeId: number) {
 }
 
 /** A-3 현재 유효한 약속 (PROPOSED · CONFIRMED). 없으면 null */
-export function getCurrentAppointment(exchangeId: number) {
-  return apiData<AppointmentResponse | null>({
+export async function getCurrentAppointment(exchangeId: number) {
+  const current = await apiData<AppointmentResponse | null>({
     method: 'GET',
     url: `/v1/exchanges/${exchangeId}/appointments/current`,
   });
+  // data 가 빠져서 와도 '약속 없음' 으로 본다 (undefined 면 쿼리가 실패하고 취소된 약속이 화면에 남는다)
+  return current ?? null;
 }
 
 /** A-1 약속 장소 */
@@ -110,6 +117,14 @@ export function proposeAppointment(exchangeId: number, body: ProposeAppointmentR
   });
 }
 
+/** A-6 제안 철회 (제안한 사람이 자기 제안을 취소) */
+export function withdrawAppointment(appointmentId: number) {
+  return apiData<AppointmentResponse>({
+    method: 'POST',
+    url: `/v1/appointments/${appointmentId}/withdraw`,
+  });
+}
+
 /** A-4 약속 수락. 본문은 생략할 수 있다 (약속 전 알림은 2차) */
 export function acceptAppointment(appointmentId: number) {
   return apiData<AppointmentResponse>({
@@ -126,10 +141,10 @@ export function rejectAppointment(appointmentId: number) {
   });
 }
 
-/** 제안자가 아직 응답받지 않은 약속을 취소한다 */
-export function withdrawAppointment(appointmentId: number) {
-  return apiData<AppointmentResponse | undefined>({
+/** A-8 확정된 약속 취소 (상대 동의 없이 바로). 교환 확인이 시작된 뒤에는 취소할 수 없다 */
+export function cancelAppointment(appointmentId: number) {
+  return apiData<AppointmentResponse>({
     method: 'POST',
-    url: `/v1/appointments/${appointmentId}/withdraw`,
+    url: `/v1/appointments/${appointmentId}/cancel`,
   });
 }
