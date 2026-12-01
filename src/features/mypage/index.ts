@@ -1,3 +1,4 @@
+export { CompleteExchangeScreen } from './components/posts/CompleteExchangeScreen';
 export { MyPostsScreen } from './components/posts/MyPostsScreen';
 export { BlockedUsersScreen } from './components/settings/BlockedUsersScreen';
 export { ExchangeHistoryScreen } from './components/exchanges/ExchangeHistoryScreen';

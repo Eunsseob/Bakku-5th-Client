@@ -2,19 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { router, useNavigation, usePreventRemove } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  type TextInputProps,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { semantic } from '@/design-tokens';
+import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
 
 import {
   checkNicknameAvailability,
@@ -22,16 +10,15 @@ import {
   nicknameUnavailableMessage,
 } from '@/features/auth/api/nicknameAvailability';
 import { validateNickname } from '@/features/auth/utils/profileValidation';
-import { Modal, TopNavigation } from '@/shared/components';
+import { ActionArea, Modal, TextField, TopNavigation } from '@/shared/components';
 
 import { getMyInfo, type MyInfoResponse, updateNickname } from '../../api/mypageApi';
 import { mypageKeys } from '../../api/queryKeys';
-import { setFlashToast } from '../../hooks/flashToast';
 import { useToastMessage } from '../../hooks/useToastMessage';
 import { ToastOverlay } from '../common/ToastOverlay';
 
-// G-1 닉네임 수정 (추가 프레임 5-03 · 3115:52493)
-// 30일 안에 다시 변경 (3115:52521) · 뒤로 가기 확인 (3115:52549) · 저장 뒤 내 프로필 토스트 (3115:52585)
+// G1-3 닉네임 수정 (3417:48525 · 값 채워짐 3417:48937)
+// 수정 중 뒤로 가기 확인 (3417:49058) · 성별 약관 미동의 (3551:61827). 저장은 확인 없이 바로 반영한다.
 // 생년월일 · 성별은 가입할 때만 입력할 수 있어서 읽기 전용으로 보여준다.
 
 type Check =
@@ -54,10 +41,10 @@ function saveErrorMessage(error: unknown) {
   return '저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
 }
 
-/** 2000-01-01 → 2000. 01. 01 */
+/** 2000-01-01 → 2000.01.01 */
 function formatBirthDate(value?: string) {
   const [year, month, day] = (value ?? '').split('-');
-  return year && month && day ? `${year}. ${month}. ${day}` : '';
+  return year && month && day ? `${year}.${month}.${day}` : '';
 }
 
 const GENDER: Record<NonNullable<MyInfoResponse['gender']>, string> = {
@@ -73,53 +60,44 @@ function lockedUntil(changeableAt: string | null | undefined) {
   return `${date.getMonth() + 1}월 ${date.getDate()}일`;
 }
 
-/** 입력칸 이름: 13 medium · object/alternative */
-function FieldLabel({ children }: { children: string }) {
+/**
+ * 읽기 전용 입력칸: 이름 · 값은 object/subtler, 테두리는 입력칸과 같다.
+ * 안내는 object/alternative (helperMuted 면 object/subtle)
+ */
+function ReadOnlyField({
+  label,
+  value,
+  helper,
+  helperMuted = false,
+}: {
+  label: string;
+  value: string;
+  helper: string;
+  helperMuted?: boolean;
+}) {
   return (
-    <Text className="font-sans text-body-xs font-medium text-object-alternative">{children}</Text>
-  );
-}
-
-/** 입력칸 아래 안내: 12 · object/alternative (오류면 빨강) */
-function FieldHelper({ children, error }: { children: string; error?: boolean }) {
-  return (
-    <Text
-      className={`font-sans text-label-sm font-normal ${error ? 'text-theme-red-bold' : 'text-object-alternative'}`}
-    >
-      {children}
-    </Text>
-  );
-}
-
-/** 바꿀 수 있는 입력칸: 테두리 r10 · 안쪽 14×12 · 15 */
-function EditableField({ error, ...props }: TextInputProps & { error?: boolean }) {
-  return (
-    <View
-      className={`rounded-10 border px-3.5 py-3 ${error ? 'border-theme-red-bold' : 'border-stroke-assistive'}`}
-    >
-      <TextInput
-        {...props}
-        placeholderTextColor={semantic.object.assistive}
-        className="p-0 font-sans text-body-md font-normal text-object-boldest"
-      />
+    <View accessible className="gap-3">
+      <Text className="font-sans text-label-md font-semibold text-object-subtler">{label}</Text>
+      <View className="gap-2">
+        <View className="rounded-8 border border-stroke-alpha-assistive px-3.5 py-3">
+          <Text className="font-sans text-body-lg font-normal text-object-subtler">
+            {value || ' '}
+          </Text>
+        </View>
+        <Text
+          className={`font-sans text-label-md font-normal ${helperMuted ? 'text-object-subtle' : 'text-object-alternative'}`}
+        >
+          {helper}
+        </Text>
+      </View>
     </View>
   );
 }
 
-/** 읽기 전용 입력칸: #f3f4f6 r10 · 안쪽 14×12 · 15 흐린 글씨 */
-function ReadOnlyField({ value }: { value: string }) {
-  return (
-    <View className="rounded-10 bg-surface-deeper px-3.5 py-3">
-      <Text className="font-sans text-body-md font-normal text-object-assistive">
-        {value || ' '}
-      </Text>
-    </View>
-  );
-}
+const SIGNUP_ONLY = '가입 시에만 수정 가능해요';
 
 export function NicknameEditScreen() {
   const queryClient = useQueryClient();
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const [toast, setToast] = useToastMessage();
   const me = useQuery({ queryKey: mypageKeys.me, queryFn: getMyInfo });
@@ -145,7 +123,6 @@ export function NicknameEditScreen() {
         old && result ? { ...old, ...result } : old,
       );
       await queryClient.invalidateQueries({ queryKey: mypageKeys.me });
-      setFlashToast('프로필을 수정했어요');
       setDraft(null);
     },
     onError: (error) => setToast(saveErrorMessage(error)),
@@ -185,37 +162,49 @@ export function NicknameEditScreen() {
     };
   }, [nickname, changed, formatError, locked]);
 
-  // 5-03 뒤로 가기 확인: 바꾼 닉네임이 있는데 저장하지 않고 나가려 할 때
+  // G1-3-2 뒤로 가기 확인: 바꾼 닉네임이 있는데 저장하지 않고 나가려 할 때
   usePreventRemove(changed && !save.isPending && !save.isSuccess, ({ data }) => {
     setLeaveAction(data.action);
   });
 
-  let error: string | undefined;
-  let helper: string | undefined;
-  if (locked) {
-    helper = `닉네임은 30일에 한 번 바꿀 수 있어요 (${locked}부터 가능)`;
-  } else if (formatError && !focused) {
-    error = formatError;
-  } else if (currentCheck?.status === 'available') {
-    helper = '사용할 수 있는 닉네임이에요';
-  } else if (currentCheck) {
-    error = currentCheck.message;
-  }
+  const helper = locked
+    ? `닉네임은 30일에 한 번 바꿀 수 있어요 (${locked}부터 가능)`
+    : '닉네임은 30일에 한 번 변경 가능해요';
+  const checkError =
+    currentCheck && currentCheck.status !== 'available' ? currentCheck.message : null;
+  // 형식 오류는 입력을 마친 뒤에 보여준다
+  const error = locked ? null : formatError ? !focused && formatError : checkError;
 
   const canSave =
     !locked && changed && !formatError && currentCheck?.status === 'available' && !save.isPending;
 
+  const gender = me.data?.gender;
+  const genderMissing = !!me.data && !gender;
+
+  // G1-3-2 [저장]: 저장할 수 없는 닉네임이면 나가지 않고 이유를 알려준다
+  const saveAndLeave = () => {
+    setLeaveAction(null);
+    if (canSave) save.mutate();
+    else
+      setToast(formatError ?? checkError ?? '닉네임을 확인하고 있어요. 잠시 후 다시 저장해 주세요');
+  };
+
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      className="flex-1 bg-surface-standard"
-    >
+    // Android 도 키보드만큼 줄인다 (edge-to-edge 에서는 화면이 저절로 줄지 않아 저장 버튼이 가려진다)
+    <KeyboardAvoidingView behavior="padding" className="flex-1 bg-surface-standard">
       <TopNavigation type="screen" title="닉네임 수정" onBack={() => router.back()} />
-      {/* 내용: 안쪽 16 · 간격 8 (닉네임 안내 뒤 +8, 생년월일 뒤 +4) */}
-      <ScrollView contentContainerClassName="gap-2 p-4" keyboardShouldPersistTaps="handled">
-        <FieldLabel>닉네임</FieldLabel>
-        <EditableField
+      {/* 입력칸 사이 28 */}
+      <ScrollView
+        contentContainerClassName="gap-7 px-4 pb-6 pt-6"
+        keyboardShouldPersistTaps="handled"
+      >
+        <TextField
+          label="닉네임"
+          placeholder="닉네임을 입력해주세요"
           accessibilityLabel="닉네임"
+          helperText={helper}
+          error={error || undefined}
+          readOnly={!!locked}
           value={nickname}
           onChangeText={(text) => setDraft(text)}
           onFocus={() => setFocused(true)}
@@ -223,50 +212,43 @@ export function NicknameEditScreen() {
           maxLength={10}
           autoCorrect={false}
           autoCapitalize="none"
-          editable={!locked}
-          error={!!error}
         />
-        {error ? <FieldHelper error>{error}</FieldHelper> : null}
-        {!error && helper ? <FieldHelper>{helper}</FieldHelper> : null}
-        <View className="h-2" />
-        <FieldLabel>생년월일</FieldLabel>
-        <ReadOnlyField value={formatBirthDate(me.data?.birthDate)} />
-        <View className="h-1" />
-        <FieldLabel>성별</FieldLabel>
-        <ReadOnlyField value={me.data?.gender ? GENDER[me.data.gender] : ''} />
-        <FieldHelper>가입할 때만 입력할 수 있어요</FieldHelper>
+        <ReadOnlyField
+          label="생년월일"
+          value={formatBirthDate(me.data?.birthDate)}
+          helper={SIGNUP_ONLY}
+        />
+        {/* 성별을 받지 않은 회원은 '-' (G1-3-3) */}
+        <ReadOnlyField
+          label="성별"
+          value={genderMissing ? '-' : gender ? GENDER[gender] : ''}
+          helper={genderMissing ? '약관에 따라 성별 수집이 불가능해요' : SIGNUP_ONLY}
+          helperMuted={genderMissing}
+        />
       </ScrollView>
 
       <View>
         {/* 토스트는 저장 버튼 바로 위 */}
-        <View className="absolute inset-x-0 -top-2">
+        <View className="absolute inset-x-0 top-0">
           <ToastOverlay message={toast} />
         </View>
-        {/* 하단 버튼: 안쪽 16×8 · 높이 52 · r12 · 진한 회색 (못 누르면 연회색) */}
-        <View className="px-4 pt-2" style={{ paddingBottom: 8 + insets.bottom }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSave }}
-            disabled={!canSave}
-            onPress={() => save.mutate()}
-            className={`h-[52px] items-center justify-center rounded-12 px-3 ${canSave ? 'bg-surface-inverse-deep active:bg-surface-inverse-deeper' : 'bg-surface-deepest'}`}
-          >
-            <Text
-              className={`font-sans text-label-lg font-medium ${canSave ? 'text-object-inverse-boldest' : 'text-object-assistive'}`}
-            >
-              저장
-            </Text>
-          </Pressable>
-        </View>
+        <ActionArea
+          main={{
+            label: '저장',
+            hierarchy: 'primary',
+            disabled: !canSave,
+            onPress: () => save.mutate(),
+          }}
+        />
       </View>
 
       <Modal
         visible={leaveAction !== null}
-        title="변경한 내용이 저장되지 않아요"
-        // TODO: 버튼 문구는 Figma 에 'PD' 로 비어 있다. 정해지면 맞춘다
-        primary={{ label: '계속 수정', onPress: () => setLeaveAction(null) }}
+        title="변경사항을 저장할까요?"
+        description="저장하지 않으면 닉네임이 변경되지 않아요"
+        primary={{ label: '저장', onPress: saveAndLeave }}
         secondary={{
-          label: '나가기',
+          label: '저장 안 함',
           onPress: () => {
             const action = leaveAction;
             setLeaveAction(null);

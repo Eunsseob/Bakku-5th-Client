@@ -7,7 +7,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { logout } from '@/features/auth/utils/logout';
 import { Divider, MenuRow, Modal, TopNavigation } from '@/shared/components';
 
-// G-1. 설정-상세 (2729:30664). 알림 설정 → G-3(추가 프레임), 로그아웃 → G-5 5-09a 확인 팝업
+// G-1. 설정-상세 (2729:30664). 알림 설정 → G-3, 로그아웃 → G5-1 확인 모달 (3466:89234)
 
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
@@ -66,12 +66,13 @@ export function SettingsScreen() {
         </View>
       </ScrollView>
 
-      {/* G-5 5-09a 로그아웃 확인 팝업. TODO: 버튼 문구는 Figma 에 'PD' 로 비어 있다 */}
+      {/* G5-1: [취소] 회색 · [로그아웃] 빨강 */}
       <Modal
         visible={confirmLogout}
-        title="로그아웃할까요?"
+        title="로그아웃 할까요?"
         primary={{
           label: '로그아웃',
+          destructive: true,
           onPress: () => {
             setConfirmLogout(false);
             logout();
