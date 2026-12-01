@@ -14,6 +14,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   type ScrollViewInstance,
   Text,
@@ -90,9 +91,21 @@ function roomMenu(notificationEnabled: boolean): SheetMenuOption[] {
  * BDS 채팅 상태 Chat State: 사진 48 r8 · 굿즈명 label/lg bold · ⇆ 14 + 제품명 label/sm · 상태 배지
  * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle
  */
+function openChatPost(postId: number) {
+  router.push({ pathname: '/post/[id]', params: { id: String(postId), fromChat: '1' } });
+}
+
 function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
+  const postId = post.postId;
   return (
-    <View className="flex-row items-center gap-4 border-b border-stroke-subtle bg-surface-standard px-4 py-3">
+    <Pressable
+      accessibilityRole={postId ? 'link' : undefined}
+      accessibilityLabel={postId ? `${post.title} 게시글 보기` : undefined}
+      disabled={!postId}
+      onPress={postId ? () => openChatPost(postId) : undefined}
+      className="flex-row items-center gap-4 border-b border-stroke-subtle bg-surface-standard px-4 py-3"
+      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+    >
       {post.thumbnailUrl ? (
         <Image
           source={post.thumbnailUrl}
@@ -125,7 +138,7 @@ function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
           <ExchangeStatusBadge status={post.status} />
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -345,6 +358,19 @@ export function ChatRoomScreen({ roomId }: { roomId: string }) {
                   {showDate ? <DateDivider date={message.sentAt} /> : null}
                   <MessageItem
                     message={message}
+                    onRequestItemPress={(item) => {
+                      if (item.postId) {
+                        openChatPost(item.postId);
+                      } else if (item.hasOfferDetails && room.remote) {
+                        router.push({
+                          pathname: '/chat/offer',
+                          params: {
+                            exchangeId: String(room.remote.exchangeId),
+                            itemId: item.id,
+                          },
+                        });
+                      }
+                    }}
                     onAcceptProposal={setAcceptingId}
                     onRejectProposal={(messageId) => {
                       Promise.resolve(chat.reject(messageId)).catch(showError);

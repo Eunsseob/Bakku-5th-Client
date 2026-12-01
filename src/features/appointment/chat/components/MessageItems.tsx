@@ -67,8 +67,9 @@ function Row({
 function ItemCard({ item, onPress }: { item: ExchangeItem; onPress?: () => void }) {
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={onPress ? 'link' : undefined}
       accessibilityLabel={item.name}
+      disabled={!onPress}
       onPress={onPress}
       className="w-[247px] overflow-hidden rounded-16 border border-stroke-alpha-subtler"
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
@@ -87,7 +88,7 @@ function ItemCard({ item, onPress }: { item: ExchangeItem; onPress?: () => void 
         </Text>
         <View className="flex-row items-center gap-1">
           <ItemConditionBadge condition={item.condition} />
-          <Icon icon={CaretRightIcon} size="sm" color={semantic.object.alternative} />
+          {onPress && <Icon icon={CaretRightIcon} size="sm" color={semantic.object.alternative} />}
         </View>
       </View>
     </Pressable>
@@ -161,11 +162,17 @@ export function MessageItem({
     // BDS Chatbubble/items (E-2-1 · E-2-2): 받은 쪽 · 보낸 쪽 모두 물건마다 카드 + 시각
     return (
       <View className="gap-5">
-        {message.items.map((item) => (
-          <Row key={item.id} mine={mine} sentAt={message.sentAt} fullWidth>
-            <ItemCard item={item} onPress={() => onRequestItemPress?.(item)} />
-          </Row>
-        ))}
+        {message.items.map((item) => {
+          const canOpen = item.postId || item.hasOfferDetails;
+          return (
+            <Row key={item.id} mine={mine} sentAt={message.sentAt} fullWidth>
+              <ItemCard
+                item={item}
+                onPress={canOpen && onRequestItemPress ? () => onRequestItemPress(item) : undefined}
+              />
+            </Row>
+          );
+        })}
       </View>
     );
   }

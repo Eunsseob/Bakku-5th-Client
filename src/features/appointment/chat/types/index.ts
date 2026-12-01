@@ -13,6 +13,8 @@ export type RequestDirection = 'received' | 'sent';
 
 export type ExchangeItem = {
   id: string;
+  postId?: number;
+  hasOfferDetails?: boolean;
   name: string;
   /** 서버의 POST(내 교환글) 아이템은 개봉 여부를 모른다 */
   condition?: ItemCondition;
@@ -95,6 +97,7 @@ export type ChatRoomDetail = {
   id: string;
   partner: { nickname: string; exchangeCount: number };
   post: {
+    postId?: number;
     title: string;
     thumbnailUrl?: string;
     /** 내놓은 물건 요약 (예: 우사기 키링 외 3개) */
