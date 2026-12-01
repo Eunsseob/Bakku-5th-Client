@@ -19,7 +19,11 @@ const apiReasons: Record<ReportReason, string> = {
 };
 
 export default function PostReportDetailRoute() {
-  const { id, reason } = useLocalSearchParams<{ id?: string; reason?: string }>();
+  const { id, reason, fromChat } = useLocalSearchParams<{
+    id?: string;
+    reason?: string;
+    fromChat?: string;
+  }>();
   const requestInProgress = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const reportReason =
@@ -29,7 +33,7 @@ export default function PostReportDetailRoute() {
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
-    else router.replace({ pathname: '/post/report', params: { id } });
+    else router.replace({ pathname: '/post/report', params: { id, fromChat } });
   };
 
   const submitReport = async (detail?: string) => {
@@ -64,7 +68,7 @@ export default function PostReportDetailRoute() {
       if (useAuthStore.getState().sessionId !== sessionId) return;
       router.dismissTo({
         pathname: '/post/[id]',
-        params: { id: String(targetId), reportCompleted: String(Date.now()) },
+        params: { id: String(targetId), fromChat, reportCompleted: String(Date.now()) },
       });
     } catch (error) {
       const requestError = isAxiosError<ApiResponse<unknown>>(error) ? error : undefined;
