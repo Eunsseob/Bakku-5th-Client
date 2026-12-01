@@ -1,10 +1,16 @@
+import type { ChatRoomSummaryResponse, CursorPage } from '@/features/appointment/chat/api/chatApi';
 import { apiData } from '@/shared/api/client';
 
 // Swagger user: MB-2 내 정보 · MB-3 닉네임 수정 · MB-5 탈퇴 전 안내 · MB-6 회원 탈퇴 · MB-7 마케팅 수신
-//               BL-2 차단 목록 · BL-3 차단 해제
+//               MB-8 노쇼 기록 · BL-2 차단 목록 · BL-3 차단 해제
+// Swagger post: PO-13 내 게시글 목록 · 탭별 개수
+// Swagger chat: 게시글별 받은 요청 채팅 목록
 // Swagger notification: NT-5 알림 설정 조회 · NT-6 알림 설정 변경
 
-/** MB-2 내 정보. 매너 지표 · 경고 · 이용 제한은 2차라 1차에는 null 이 온다 */
+/** 매너 지표 구간. 서버가 점수로 정해서 준다 */
+export type MannerTier = 'PRO_COLLECTOR' | 'GOODS_HUNTER' | 'TRAINEE';
+
+/** MB-2 내 정보. 노쇼 · 경고 · 이용 제한은 서버 구현 전이라 지금은 null 이 온다 */
 export type MyInfoResponse = {
   userId: number;
   nickname: string;
@@ -16,13 +22,13 @@ export type MyInfoResponse = {
   nicknameChangeableAt: string | null;
   marketingAgreed: boolean;
   createdAt: string;
-  /** 매너 지표. 2차, 교환 0회면 null */
+  /** 매너 지표 점수 · 구간. 교환 0회면 둘 다 null */
   mannerScore: number | null;
-  receivedReviews: { best: number; good: number; bad: number };
-  noShow: { confirmedCount: number; pendingCount: number };
-  /** 위반 경고 횟수. 2차 */
+  mannerTier: MannerTier | null;
+  noShow: { confirmedCount: number; pendingCount: number } | null;
+  /** 위반 경고 횟수 */
   warningCount: number | null;
-  /** 이용 제한 해제 일시. 제한 중이 아니면 null. 2차 */
+  /** 이용 제한 해제 일시. 제한 중이 아니면 null */
   restrictedUntil: string | null;
 };
 
@@ -64,7 +70,35 @@ export type BlockedMemberResponse = {
   blockedAt: string;
 };
 
-type CursorPage<T> = { content: T[]; nextCursor: string | null; hasNext: boolean };
+/** MB-8 노쇼 기록. PENDING 확인 중 · CONFIRMED 인정 · DISMISSED 인정되지 않음 */
+export type NoShowResponse = {
+  noShowId: number;
+  /** 약속 일시 */
+  scheduledAt: string;
+  placeName: string;
+  /** 탈퇴한 회원이면 '탈퇴한 사용자' */
+  counterpartNickname: string;
+  status: 'PENDING' | 'CONFIRMED' | 'DISMISSED';
+};
+
+/** PO-13 내 게시글 탭 */
+export type MyPostStatus = 'AVAILABLE' | 'RESERVED' | 'COMPLETED';
+
+/** PO-13 내 게시글 */
+export type MyPostResponse = {
+  id: number;
+  thumbnailUrl: string | null;
+  title: string;
+  regionName: string;
+  status: MyPostStatus | 'DELETED';
+  /** 교환 가능이고 종료 시각 전이면 true */
+  nowExchange: boolean;
+  nowExchangeEndsAt: string | null;
+  wantedItem: string | null;
+  createdAt: string;
+};
+
+export type MyPostCounts = { available: number; reserved: number; completed: number };
 
 /** MB-2 내 정보 */
 export function getMyInfo() {
@@ -117,6 +151,38 @@ export function getWithdrawalNotice() {
 /** MB-6 회원 탈퇴 */
 export function withdraw(reason: WithdrawalReason | null) {
   return apiData<unknown>({ method: 'DELETE', url: '/v1/members/me', data: { reason } });
+}
+
+/** MB-8 내 노쇼 기록 */
+export function getNoShows(size = 50) {
+  return apiData<CursorPage<NoShowResponse>>({
+    method: 'GET',
+    url: '/v1/members/me/no-shows',
+    params: { size },
+  });
+}
+
+/** PO-13 내 게시글 목록 (탭별 · 최신순) */
+export function getMyPosts(status: MyPostStatus, cursor?: string) {
+  return apiData<CursorPage<MyPostResponse>>({
+    method: 'GET',
+    url: '/v1/members/me/posts',
+    params: { status, cursor, size: 20 },
+  });
+}
+
+/** PO-13 내 게시글 탭별 개수 */
+export function getMyPostCounts() {
+  return apiData<MyPostCounts>({ method: 'GET', url: '/v1/members/me/posts/counts' });
+}
+
+/** 내 게시글로 받은 요청 채팅방. 요청한 사람이 나간 방은 빠진다 */
+export function getPostChatRooms(postId: number, cursor?: string, size = 20) {
+  return apiData<CursorPage<ChatRoomSummaryResponse>>({
+    method: 'GET',
+    url: `/v1/posts/${postId}/chat-rooms`,
+    params: { cursor, size },
+  });
 }
 
 /** BL-2 차단 목록 (최근 차단 순) */
