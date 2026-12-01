@@ -53,6 +53,11 @@ export default function LocationSelection({
   );
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchShown, setSearchShown] = useState(false);
+  const closeSearch = () => {
+    setSearchShown(false);
+    setSearchOpen(false);
+  };
   const [selectedHub, setSelectedHub] = useState('');
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(!initialPoint);
@@ -452,13 +457,14 @@ export default function LocationSelection({
         visible={searchOpen}
         animationType="slide"
         presentationStyle="fullScreen"
-        onRequestClose={() => setSearchOpen(false)}
+        onShow={() => setSearchShown(true)}
+        onRequestClose={closeSearch}
       >
         {searchOpen && (
           <LocationSearch
             initialQuery={query}
-            origin={currentLocation ?? point}
-            onBack={() => setSearchOpen(false)}
+            modalShown={searchShown}
+            onBack={closeSearch}
             onSelect={(place) => {
               selectedPlace.current = place;
               searchRequest.current++;
@@ -475,7 +481,7 @@ export default function LocationSelection({
                 });
                 setAddressPending(false);
               }
-              setSearchOpen(false);
+              closeSearch();
             }}
           />
         )}

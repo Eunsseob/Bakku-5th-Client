@@ -1,3 +1,4 @@
+import { PlacePin } from '@/shared/components';
 import {
   NaverMapMarkerOverlay,
   NaverMapView,
@@ -15,6 +16,8 @@ export default function MapCanvas({
   point,
   onSelect,
   preview = false,
+  placeDetail = false,
+  showCenterPin = true,
   initialZoom = 15,
   onZoomChange,
   centerSelection = false,
@@ -41,7 +44,7 @@ export default function MapCanvas({
   const [locating, setLocating] = useState(false);
   const [myLocation, setMyLocation] = useState<MapPoint>();
   useEffect(() => {
-    if (preview) return;
+    if (preview || placeDetail) return;
     let active = true;
     let subscription: Location.LocationSubscription | undefined;
     void (async () => {
@@ -71,7 +74,7 @@ export default function MapCanvas({
       active = false;
       subscription?.remove();
     };
-  }, [preview]);
+  }, [preview, placeDetail]);
   const moveToMyLocation = async () => {
     if (locating) return;
     setLocating(true);
@@ -113,7 +116,7 @@ export default function MapCanvas({
         ref={map}
         style={{ flex: 1 }}
         locationOverlay={
-          myLocation || userLocation
+          !placeDetail && (myLocation || userLocation)
             ? { isVisible: true, position: myLocation ?? userLocation! }
             : undefined
         }
@@ -147,30 +150,31 @@ export default function MapCanvas({
           <NaverMapMarkerOverlay
             latitude={point.latitude}
             longitude={point.longitude}
-            width={56}
-            height={56}
+            width={placeDetail ? 36 : 56}
+            height={placeDetail ? 45 : 56}
             anchor={{ x: 0.5, y: 1 }}
           >
-            <MapLocationPin />
+            {placeDetail ? <PlacePin variant="marker" /> : <MapLocationPin />}
           </NaverMapMarkerOverlay>
         )}
       </NaverMapView>
-      {(centerSelection || preview) && (
+      {showCenterPin && preview && <PlacePin variant="preview" centered />}
+      {showCenterPin && centerSelection && !preview && (
         <View
           pointerEvents="none"
           style={{
             position: 'absolute',
             left: '50%',
             top: '50%',
-            width: preview ? 32 : 56,
-            height: preview ? 32 : 56,
-            transform: [{ translateX: preview ? -16 : -28 }, { translateY: preview ? -32 : -56 }],
+            width: 56,
+            height: 56,
+            transform: [{ translateX: -28 }, { translateY: -56 }],
           }}
         >
-          <MapLocationPin size={preview ? 32 : 56} />
+          <MapLocationPin />
         </View>
       )}
-      {!preview && (
+      {!preview && !placeDetail && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="내 위치로 이동"

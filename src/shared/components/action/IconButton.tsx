@@ -10,6 +10,7 @@ export type IconButtonSize = '3xl' | '2xl' | 'xl' | 'lg' | 'md' | 'sm' | 'xs' | 
 
 type IconButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   icon: IconComponent;
+  color?: string;
   /** 스크린리더용 이름 (예: '뒤로 가기') */
   accessibilityLabel: string;
   hierarchy?: IconButtonHierarchy;
@@ -40,6 +41,7 @@ const LAYER: Record<IconButtonSize, { inset: number; radius: number }> = {
 export function IconButton({
   icon,
   hierarchy = 'primary',
+  color,
   size = 'xl',
   disabled,
   className,
@@ -59,7 +61,11 @@ export function IconButton({
     >
       {({ pressed }) => (
         <>
-          <Icon icon={icon} size={size} color={disabled ? object.subtler : colors.content} />
+          <Icon
+            icon={icon}
+            size={size}
+            color={disabled ? object.subtler : (color ?? colors.content)}
+          />
           {disabled ? null : (
             <InteractionLayer
               pressed={pressed}

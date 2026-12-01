@@ -43,6 +43,12 @@ function maskSecrets(body: Record<string, string>) {
   );
 }
 
+export class SocialLoginRestrictedError extends Error {
+  constructor(readonly code: 'MEMBER_002' | 'MEMBER_003') {
+    super(code);
+  }
+}
+
 export async function socialLogin(provider: SocialProvider, credential: SocialCredential) {
   const url = `/v1/auth/${provider}/login`;
   const body = {
@@ -84,6 +90,10 @@ export async function socialLogin(provider: SocialProvider, credential: SocialCr
       ) {
         void logNaverTokenVerification(credential.socialAccessToken);
       }
+    }
+    const code = isAxiosError<{ code?: string }>(error) ? error.response?.data?.code : undefined;
+    if (code === 'MEMBER_002' || code === 'MEMBER_003') {
+      throw new SocialLoginRestrictedError(code);
     }
     throw new Error('서버 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
   }

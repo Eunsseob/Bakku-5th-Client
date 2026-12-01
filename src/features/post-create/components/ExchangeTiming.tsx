@@ -1,15 +1,13 @@
 import { Button, Radio, RadioMark, TopNavigation } from '@/shared/components';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
-import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ExchangeProgress from './ExchangeProgress';
-import { useValidationScroll } from '../utils/useValidationScroll';
 
 type ExchangeTimingProps = {
   step: 1 | 2;
-  onsite: boolean | null;
+  onsite: boolean;
   onSelect: (onsite: boolean) => void;
   onBack: () => void;
   onQuit: () => void;
@@ -34,12 +32,7 @@ export default function ExchangeTiming({
   onDurationSelect,
 }: ExchangeTimingProps) {
   const insets = useSafeAreaInsets();
-  const [modeSubmitted, setModeSubmitted] = useState(false);
-  const [durationSubmitted, setDurationSubmitted] = useState(false);
-  const { scrollRef, fieldLayout, focusError } = useValidationScroll<'mode' | 'duration'>();
   if (step === 1) {
-    const modeError = '교환 방식을 선택해 주세요.';
-    const showModeError = modeSubmitted && onsite === null;
     return (
       <View
         className="flex-1 bg-white"
@@ -53,24 +46,23 @@ export default function ExchangeTiming({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="교환글 작성 닫기"
-            onPress={onQuit}
+            onPress={onBack}
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
             <XIcon size={24} color="#232531" weight="bold" />
           </Pressable>
         </View>
         <ScrollView
-          ref={scrollRef}
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 32, paddingBottom: 24 }}
         >
           <Text
             accessibilityRole="header"
             className="font-sans text-[28px] leading-[36px] tracking-[-0.56px] text-[#2E303D]"
+            style={{ includeFontPadding: false }}
           >
             언제 교환할까요?
           </Text>
           <View
-            onLayout={fieldLayout('mode')}
             accessibilityRole="radiogroup"
             accessibilityLabel="교환 방식"
             style={{ marginTop: 40, gap: 8 }}
@@ -87,8 +79,7 @@ export default function ExchangeTiming({
                   style={{
                     minHeight: 76,
                     borderWidth: 2,
-                    borderColor: showModeError ? '#EC0042' : selected ? '#000419AA' : '#000D4B25',
-                    backgroundColor: showModeError ? '#EC00420D' : undefined,
+                    borderColor: selected ? '#000419AA' : '#000D4B25',
                     borderRadius: 8,
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -109,9 +100,6 @@ export default function ExchangeTiming({
                 </Pressable>
               );
             })}
-            {showModeError && (
-              <Text className="font-sans text-label-md text-theme-red-bold">{modeError}</Text>
-            )}
           </View>
         </ScrollView>
         <View
@@ -123,11 +111,7 @@ export default function ExchangeTiming({
         >
           <Pressable
             accessibilityRole="button"
-            onPress={() => {
-              setModeSubmitted(true);
-              if (onsite === null) focusError('mode', modeError);
-              else onNext();
-            }}
+            onPress={onNext}
             style={{
               minHeight: 52,
               borderRadius: 12,
@@ -139,7 +123,7 @@ export default function ExchangeTiming({
             }}
           >
             <Text className="text-center font-sans text-[18px] leading-6 tracking-[-0.18px] text-white">
-              {onsite === false ? '일반 교환할 분 구하기' : '지금 교환할 분 구하기'}
+              {onsite ? '지금 교환할 분 구하기' : '일반 교환할 분 구하기'}
             </Text>
           </Pressable>
         </View>
@@ -154,8 +138,6 @@ export default function ExchangeTiming({
     onPress: () => onDurationSelect(value),
   }));
   const hasSelection = options.some((option) => option.selected);
-  const durationError = '교환 가능 시간을 선택해 주세요.';
-  const showError = durationSubmitted && !hasSelection;
 
   return (
     <View
@@ -169,23 +151,18 @@ export default function ExchangeTiming({
         trailingLabel="그만두기"
         onTrailingPress={onQuit}
       />
-      <ScrollView ref={scrollRef} contentContainerClassName="px-4 pb-8" className="flex-1">
+      <ScrollView contentContainerClassName="px-4 pb-8" className="flex-1">
         <ExchangeProgress current={1} total={4} className="mt-6" />
         <Text className="mb-[38px] mt-[30px] font-sans text-[20px] leading-[26px] tracking-[-0.2px] text-[#030712]">
           언제까지 교환할 수 있나요?
         </Text>
-        <View
-          onLayout={fieldLayout('duration')}
-          accessibilityRole="radiogroup"
-          accessibilityLabel="교환 가능 시간"
-          className="gap-2"
-        >
+        <View accessibilityRole="radiogroup" accessibilityLabel="교환 가능 시간" className="gap-2">
           {options.map((option) => {
             const selected = option.selected;
             return (
               <View
                 key={option.key}
-                className={`h-[54px] justify-center rounded-lg border ${selected ? 'border-2 border-[#364153]' : showError ? 'border-theme-red-bold bg-theme-red-subtlest' : 'border-[#D1D5DC]'}`}
+                className={`h-[54px] justify-center rounded-lg border ${selected ? 'border-2 border-[#364153]' : 'border-[#D1D5DC]'}`}
               >
                 <Radio
                   checked={selected}
@@ -201,21 +178,15 @@ export default function ExchangeTiming({
               </View>
             );
           })}
-          {showError && (
-            <Text className="font-sans text-label-md text-theme-red-bold">{durationError}</Text>
-          )}
         </View>
       </ScrollView>
       <View className="bg-white px-4 pt-3" style={{ paddingBottom: 8 + insets.bottom }}>
         <Button
           hierarchy="primary"
           size="lg"
-          onPress={() => {
-            setDurationSubmitted(true);
-            if (hasSelection) onNext();
-            else focusError('duration', durationError);
-          }}
-          className="!h-[52px] self-stretch !rounded-xl !bg-[#364153]"
+          disabled={!hasSelection}
+          onPress={onNext}
+          className={`!h-[52px] self-stretch !rounded-xl ${hasSelection ? '!bg-[#364153]' : ''}`}
         >
           다음
         </Button>

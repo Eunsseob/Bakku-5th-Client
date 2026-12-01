@@ -1,10 +1,9 @@
-import { BottomSheet } from '@/shared/components';
-import { InteractionLayer } from '@/shared/components/decoration/InteractionLayer';
+import { BottomSheet, ListItem } from '@/shared/components';
 import * as ImagePicker from 'expo-image-picker';
 import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { ImagesIcon } from 'phosphor-react-native/src/icons/Images';
 import { useRef } from 'react';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 
 const sources = [
   { type: 'album', label: '앨범에서 선택하기', icon: ImagesIcon },
@@ -18,11 +17,13 @@ export default function PhotoSelection({
   photos,
   onClose,
   onPhotosChange,
+  onPhotoError,
 }: {
   visible: boolean;
   photos: string[];
   onClose: () => void;
   onPhotosChange: (photos: string[]) => void;
+  onPhotoError?: () => void;
 }) {
   const pickerBusy = useRef(false);
   const pendingSource = useRef<PhotoSource | null>(null);
@@ -53,7 +54,8 @@ export default function PhotoSelection({
         onPhotosChange([...new Set([...photos, ...incoming])].slice(0, 5));
       }
     } catch {
-      Alert.alert('사진 추가', '사진을 불러오지 못했어요. 다시 시도해 주세요.');
+      if (onPhotoError) onPhotoError();
+      else Alert.alert('사진 추가', '사진을 불러오지 못했어요. 다시 시도해 주세요.');
     } finally {
       pickerBusy.current = false;
     }
@@ -85,26 +87,15 @@ export default function PhotoSelection({
       description="사진을 추가할 방법을 선택하세요."
     >
       <View style={{ paddingBottom: 8 }}>
-        {sources.map(({ type, label, icon: SourceIcon }) => (
-          <Pressable
+        {sources.map(({ type, label, icon }) => (
+          <ListItem
             key={type}
-            accessibilityRole="button"
+            label={label}
+            leading={{ type: 'icon', icon }}
+            trailing="chevronRight"
             disabled={type === 'camera' && Platform.OS === 'web'}
             onPress={() => chooseSource(type)}
-            className="min-h-12 flex-row items-center justify-between gap-3 py-2 disabled:opacity-40"
-          >
-            {({ pressed }) => (
-              <>
-                <Text className="flex-1 font-sans text-[16px] leading-[22px] tracking-[-0.16px] text-[#232531]">
-                  {label}
-                </Text>
-                <View className="h-5 w-5 shrink-0 items-center justify-center overflow-hidden">
-                  <SourceIcon size={20} color="#000A3161" weight="regular" />
-                </View>
-                <InteractionLayer pressed={pressed} color="#000212D1" />
-              </>
-            )}
-          </Pressable>
+          />
         ))}
       </View>
     </BottomSheet>

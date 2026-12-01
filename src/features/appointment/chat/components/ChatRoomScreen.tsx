@@ -230,6 +230,8 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
   const [completingId, setCompletingId] = useState<string | null>(null);
   /** 교환하지 못한 이유 시트(F-1-3)를 띄운 교환 완료 확인 카드 */
   const [failingId, setFailingId] = useState<string | null>(null);
+  /** 나가기를 두 번 눌러도 한 번만 요청한다 */
+  const leaving = useRef(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
   /** 새 메시지를 따라 맨 아래로 내려갈지. 지난 대화를 보는 중이면 false */
   const followRef = useRef(true);
@@ -420,12 +422,16 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
   };
 
   const leaveRoom = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
     setLeaveOpen(false);
     try {
       await chat.leave();
-      router.back();
+      router.dismissTo('/(main)/chat');
     } catch {
       showError();
+    } finally {
+      leaving.current = false;
     }
   };
 

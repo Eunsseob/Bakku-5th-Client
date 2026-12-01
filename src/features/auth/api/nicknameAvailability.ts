@@ -2,6 +2,8 @@ import { isAxiosError } from 'axios';
 
 import { apiData } from '@/shared/api/client';
 
+import { invalidNicknameCharactersMessage } from '../utils/profileValidation';
+
 type NicknameAvailability = { available: boolean; reason?: string | null };
 
 export async function checkNicknameAvailability(nickname: string, signal: AbortSignal) {
@@ -30,6 +32,7 @@ export function nicknameCheckError(error: unknown) {
 
 export function nicknameUnavailableMessage(reason?: string | null) {
   const message = reason?.trim();
+  if (message === 'INVALID_FORMAT') return invalidNicknameCharactersMessage;
   if (
     message &&
     /duplicate|taken|already[ _-]*(used|in[ _-]*use|exists)|중복|이미\s*(사용|등록)/i.test(message)

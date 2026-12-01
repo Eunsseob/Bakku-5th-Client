@@ -26,25 +26,19 @@ export type ExchangePost = {
 
 export const useExchangeStore = create<{
   posts: ExchangePost[];
-  publishedPostId: number | null;
-  dismissPublishedToast: () => void;
   setPosts: (posts: ExchangePost[]) => void;
   addPost: (post: ExchangePost) => void;
   removeOwnPost: (id: number) => void;
 }>((set) => ({
   posts: initialPosts,
-  publishedPostId: null,
-  dismissPublishedToast: () => set({ publishedPostId: null }),
   setPosts: (posts) => set({ posts }),
   removeOwnPost: (id) =>
     set((state) => ({
       posts: state.posts.filter((post) => post.id !== id || !post.isMine),
-      publishedPostId: state.publishedPostId === id ? null : state.publishedPostId,
     })),
   addPost: (post) =>
     set((state) => ({
       posts: [post, ...state.posts.filter(({ id }) => id !== post.id)],
-      publishedPostId: post.id,
     })),
 }));
 

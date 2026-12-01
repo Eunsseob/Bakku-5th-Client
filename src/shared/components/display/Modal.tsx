@@ -1,6 +1,6 @@
 import { Pressable, Modal as RNModal, Text, View } from 'react-native';
 
-import { Button } from '../action/Button';
+import { Button, type ButtonFeedback } from '../action/Button';
 
 // BDS Modal: 화면 위에 띄우는 확인용 대화상자
 export type ModalButtonLayout = 'horizontal' | 'vertical';
@@ -13,6 +13,8 @@ type ModalAction = {
 type ModalPrimaryAction = ModalAction & {
   /** 나가기처럼 되돌릴 수 없는 동작이면 빨간 버튼 */
   destructive?: boolean;
+  /** 버튼 상태 색을 직접 고를 때. destructive 보다 먼저 쓴다 */
+  feedback?: ButtonFeedback;
 };
 
 type ModalProps = {
@@ -24,6 +26,7 @@ type ModalProps = {
   /** 회색 버튼 */
   secondary?: ModalAction;
   buttonLayout?: ModalButtonLayout;
+  maxWidth?: number;
   /** 뒤로가기·배경 터치로 닫을 때 호출. 없으면 배경을 눌러도 닫히지 않는다 */
   onRequestClose?: () => void;
 };
@@ -35,14 +38,16 @@ export function Modal({
   primary,
   secondary,
   buttonLayout = 'horizontal',
+  maxWidth = 400,
   onRequestClose,
 }: ModalProps) {
   const vertical = buttonLayout === 'vertical';
+  const feedback = primary.feedback ?? (primary.destructive ? 'destructive' : undefined);
 
   const primaryButton = (
     <Button
-      hierarchy={primary.destructive ? 'accent' : 'primary'}
-      feedback={primary.destructive ? 'destructive' : 'normal'}
+      hierarchy={feedback ? 'accent' : 'primary'}
+      feedback={feedback}
       size="md"
       onPress={primary.onPress}
       className={vertical ? 'self-stretch' : 'flex-1'}
@@ -79,7 +84,8 @@ export function Modal({
         />
         <View
           accessibilityViewIsModal
-          className="w-full min-w-[240px] max-w-[400px] gap-4 rounded-2xl bg-surface-standard p-5"
+          className="w-full min-w-[240px] gap-4 rounded-2xl bg-surface-standard p-5"
+          style={{ maxWidth }}
         >
           {title || description ? (
             <View className="gap-2 self-stretch">
