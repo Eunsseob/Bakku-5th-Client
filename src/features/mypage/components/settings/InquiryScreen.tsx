@@ -10,6 +10,9 @@ import { Divider, MenuRow, Modal, TopNavigation } from '@/shared/components';
 
 import { getMyInfo } from '../../api/mypageApi';
 import { mypageKeys } from '../../api/queryKeys';
+import { useToastMessage } from '../../hooks/useToastMessage';
+import { copyText } from '../../utils/copyText';
+import { ToastOverlay } from '../common/ToastOverlay';
 
 // G-1-3. 설정 - 문의하기 (2729:30765). 항목을 누르면 유형 · 닉네임 · 앱 버전을 채운 문의 폼(웹)으로 간다.
 // G-1-3-1. 폼을 열지 못하면 이메일로 보내달라는 모달을 띄운다.
@@ -53,6 +56,16 @@ export function InquiryScreen() {
 
   const me = useQuery({ queryKey: mypageKeys.me, queryFn: getMyInfo });
 
+  const [toast, setToast] = useToastMessage();
+  const closeModal = () => setFormFailed(false);
+
+  // G-1-3-1 [주소 복사]: 문의 이메일을 복사하고 모달을 닫는다
+  const copyEmail = async () => {
+    const copied = await copyText(INQUIRY_EMAIL);
+    closeModal();
+    setToast(copied ? '이메일 주소를 복사했어요' : '주소를 복사하지 못했어요');
+  };
+
   const openForm = (topic: string) => {
     openBrowserAsync(formUrl(topic, me.data?.nickname)).catch(() => setFormFailed(true));
   };
@@ -91,14 +104,16 @@ export function InquiryScreen() {
         </View>
       </ScrollView>
 
-      {/* TODO: Figma 는 [닫기] · [주소 복사]. 복사는 expo-clipboard(네이티브 모듈) 설치와 앱 재빌드가 필요해서 아직 없다 */}
+      {/* G-1-3-1: [닫기] 회색 · [주소 복사] 진한 버튼 */}
       <Modal
         visible={formFailed}
         title="문의 폼을 열지 못했어요"
         description={`문의하고 싶은 내용을 이메일로 보내주세요\n${INQUIRY_EMAIL}`}
-        primary={{ label: '닫기', onPress: () => setFormFailed(false) }}
-        onRequestClose={() => setFormFailed(false)}
+        primary={{ label: '주소 복사', onPress: () => void copyEmail() }}
+        secondary={{ label: '닫기', onPress: closeModal }}
+        onRequestClose={closeModal}
       />
+      <ToastOverlay message={toast} />
     </View>
   );
 }

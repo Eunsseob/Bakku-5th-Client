@@ -107,9 +107,10 @@ export function NicknameEditScreen() {
   const nickname = draft ?? current;
   const [check, setCheck] = useState<Check | null>(null);
   const [focused, setFocused] = useState(false);
-  const [leaveAction, setLeaveAction] = useState<Parameters<typeof navigation.dispatch>[0] | null>(
-    null,
-  );
+  type LeaveAction = Parameters<typeof navigation.dispatch>[0];
+  const [leaveAction, setLeaveAction] = useState<LeaveAction | null>(null);
+  /** [저장 안 함]을 누른 뒤 이어서 할 이동. 막기를 먼저 끈 다음에 보낸다 */
+  const [discardAction, setDiscardAction] = useState<LeaveAction | null>(null);
 
   const locked = lockedUntil(me.data?.nicknameChangeableAt);
   const changed = draft !== null && nickname.trim() !== current;
@@ -163,9 +164,14 @@ export function NicknameEditScreen() {
   }, [nickname, changed, formatError, locked]);
 
   // G1-3-2 뒤로 가기 확인: 바꾼 닉네임이 있는데 저장하지 않고 나가려 할 때
-  usePreventRemove(changed && !save.isPending && !save.isSuccess, ({ data }) => {
+  usePreventRemove(changed && !discardAction && !save.isPending && !save.isSuccess, ({ data }) => {
     setLeaveAction(data.action);
   });
+
+  // 같은 렌더에서 바로 보내면 아직 막혀 있어서 확인 창이 다시 뜬다. 막기가 꺼진 다음 렌더에서 보낸다
+  useEffect(() => {
+    if (discardAction) navigation.dispatch(discardAction);
+  }, [discardAction, navigation]);
 
   const helper = locked
     ? `닉네임은 30일에 한 번 바꿀 수 있어요 (${locked}부터 가능)`
@@ -250,9 +256,8 @@ export function NicknameEditScreen() {
         secondary={{
           label: '저장 안 함',
           onPress: () => {
-            const action = leaveAction;
+            setDiscardAction(leaveAction);
             setLeaveAction(null);
-            if (action) navigation.dispatch(action);
           },
         }}
         onRequestClose={() => setLeaveAction(null)}

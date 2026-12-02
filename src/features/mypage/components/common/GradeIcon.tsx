@@ -1,10 +1,12 @@
-import { Image, PixelRatio, Platform } from 'react-native';
+import { PixelRatio, Platform } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
 import type { MannerTier } from '../../api/mypageApi';
 import { GOODS_HUNTER_XML, TRAINEE_XML } from './gradeIconXml';
+import { PRO_COLLECTOR_XML } from './gradeProCollectorXml';
 
 // 매너 지표 등급 아이콘 (Figma 3627:52068): 굿즈헌터 48×48 · 교환연습생 48×38 · 프로콜렉터 48×48
+// 디자이너가 준 SVG 원본을 그대로 그린다.
 
 const WIDTH = 48;
 
@@ -14,9 +16,10 @@ const WIDTH = 48;
  * - iOS: 흐림(stdDeviation)만 배율이 빠져 있다
  * - Android: 흐림과 필터 영역(x · y · width · height) 둘 다 빠져 있고, 흐림은 픽셀 단위라 화면 밀도를 곱한다
  */
-function fitFilters(xml: string, viewBoxWidth: number) {
+function fitFilters(xml: string, viewBox: { width: number; height: number }, height: number) {
   if (Platform.OS === 'web') return xml;
-  const scale = WIDTH / viewBoxWidth;
+  // 가로세로 비율을 지키며 칸 안에 들어가는 배율 (SVG 기본 xMidYMid meet)
+  const scale = Math.min(WIDTH / viewBox.width, height / viewBox.height);
   const isAndroid = Platform.OS === 'android';
   const blurScale = isAndroid ? scale * PixelRatio.get() : scale;
 
@@ -34,22 +37,15 @@ function fitFilters(xml: string, viewBoxWidth: number) {
 }
 
 const SVG_ICONS = {
-  GOODS_HUNTER: { xml: fitFilters(GOODS_HUNTER_XML, 291), height: 48 },
-  TRAINEE: { xml: fitFilters(TRAINEE_XML, 363), height: 38 },
+  PRO_COLLECTOR: {
+    xml: fitFilters(PRO_COLLECTOR_XML, { width: 326, height: 334 }, 48),
+    height: 48,
+  },
+  GOODS_HUNTER: { xml: fitFilters(GOODS_HUNTER_XML, { width: 291, height: 291 }, 48), height: 48 },
+  TRAINEE: { xml: fitFilters(TRAINEE_XML, { width: 363, height: 287 }, 38), height: 38 },
 };
 
 export function GradeIcon({ tier }: { tier: MannerTier }) {
-  if (tier === 'PRO_COLLECTOR') {
-    // TODO: 받은 등급_프로콜렉터.svg 는 확장자만 svg 이고 내용은 PNG 다. SVG 를 받으면 위처럼 바꾼다
-    return (
-      <Image
-        accessible={false}
-        source={require('@/assets/images/grade-pro-collector.png')}
-        resizeMode="contain"
-        style={{ width: WIDTH, height: 48 }}
-      />
-    );
-  }
   const { xml, height } = SVG_ICONS[tier];
   return <SvgXml accessible={false} xml={xml} width={WIDTH} height={height} />;
 }
