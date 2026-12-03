@@ -1,3 +1,4 @@
+import { useChatUnreadCount } from '@/features/appointment/chat';
 import MainTabBar, { type MainTab } from '@/shared/components/navigation/MainTabBar';
 import { Tabs } from 'expo-router';
 import { View } from 'react-native';
@@ -7,6 +8,7 @@ export const unstable_settings = { initialRouteName: 'home' };
 
 export default function MainLayout() {
   const insets = useSafeAreaInsets();
+  const chatUnreadCount = useChatUnreadCount();
   return (
     <Tabs
       backBehavior="history"
@@ -20,6 +22,7 @@ export default function MainLayout() {
           >
             <MainTabBar
               active={state.routes[state.index].name as MainTab}
+              chatUnreadCount={chatUnreadCount}
               onSelect={(tab) => {
                 const route = state.routes.find((candidate) => candidate.name === tab);
                 if (route) navigateToTab(route.key);

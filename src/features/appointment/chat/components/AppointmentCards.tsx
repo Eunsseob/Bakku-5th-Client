@@ -2,10 +2,10 @@ import { ArrowsLeftRightIcon } from 'phosphor-react-native/src/icons/ArrowsLeftR
 import { CalendarCheckIcon } from 'phosphor-react-native/src/icons/CalendarCheck';
 import { ClockIcon } from 'phosphor-react-native/src/icons/Clock';
 import { MapPinIcon } from 'phosphor-react-native/src/icons/MapPin';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { semantic } from '@/design-tokens';
-import { Button, Icon, type IconComponent } from '@/shared/components';
+import { Button, Icon, type IconComponent, InteractionLayer } from '@/shared/components';
 
 import type { Appointment, ProposalState } from '../types';
 import { formatClock, formatDateDivider, formatShortDate } from '../utils/formatTime';
@@ -15,11 +15,20 @@ import { formatClock, formatDateDivider, formatShortDate } from '../utils/format
 /** 약속 시각 30분 뒤 F-1 교환 확인 카드가 온다 */
 const HELP_MESSAGE = '약속 30분 뒤, 교환했는지 물어볼게요';
 
-/** 끝난 제안 (BDS reserved/button state=unselected) */
-const CLOSED_LABEL: Partial<Record<ProposalState, string>> = {
-  rejected: '거절된 제안이에요',
-  withdrawn: '취소된 제안이에요',
-};
+/**
+ * 끝난 제안의 버튼 자리 글자 (BDS reserved/button state=unselected).
+ * 보낸 쪽은 E3-1-1 · E3-1-2 화면, 받은 쪽은 E-5 설명 기준
+ */
+function closedLabelOf(state: ProposalState, mine: boolean) {
+  if (state === 'rejected') return mine ? '제안 거절됨' : '거절함';
+  if (state === 'withdrawn') return '취소됨';
+  // E-2-2 확정된 약속을 취소한 뒤
+  if (state === 'canceled') return '약속 취소됨';
+  return undefined;
+}
+
+const CARD =
+  'w-[250px] gap-2.5 rounded-12 border border-stroke-assistive bg-surface-standard px-3 py-3.5';
 
 const DETAIL_TEXT = 'font-sans text-label-md font-normal text-object-bold';
 
@@ -50,15 +59,17 @@ function ItemsRow({ names }: { names: string[] }) {
 }
 
 type ProposalCardProps = {
-  /** 내가 보낸 제안이면 수락할 수 없고 [약속 취소] 만 보인다 */
+  /** 내가 보낸 제안이면 수락할 수 없고 [제안 취소] 만 보인다 */
   mine: boolean;
   appointment: Appointment;
   state: ProposalState;
   onAccept: () => void;
   /** 받은 제안 [제안 취소] (A-5 거절) */
   onReject: () => void;
-  /** 보낸 제안 [약속 취소] (A-6 철회) */
+  /** 보낸 제안 [제안 취소] (A-6 철회, E3-1) */
   onWithdraw: () => void;
+  /** '약속 확정' 카드를 누르면 약속 상세(E-1) */
+  onOpenDetail: () => void;
 };
 
 // BDS 메시지 버블 Chatbubble/reserveationcard
@@ -71,9 +82,10 @@ export function ProposalCard({
   onAccept,
   onReject,
   onWithdraw,
+  onOpenDetail,
 }: ProposalCardProps) {
   const confirmed = state === 'accepted';
-  const closedLabel = CLOSED_LABEL[state];
+  const closedLabel = closedLabelOf(state, mine);
 
   let footer = null;
   if (state === 'pending' && !mine) {
@@ -92,7 +104,7 @@ export function ProposalCard({
     // state=sent: 회색 버튼 하나
     footer = (
       <Button hierarchy="secondary" size="sm" onPress={onWithdraw} className="self-stretch">
-        약속 취소
+        제안 취소
       </Button>
     );
   } else if (closedLabel) {
@@ -104,8 +116,8 @@ export function ProposalCard({
     );
   }
 
-  return (
-    <View className="w-[250px] gap-2.5 rounded-12 border border-stroke-assistive bg-surface-standard px-3 py-3.5">
+  const content = (
+    <>
       <View className="gap-2">
         <Text className="font-sans text-body-md font-medium text-object-boldest">
           {confirmed ? '약속 확정' : '약속 제안'}
@@ -130,7 +142,24 @@ export function ProposalCard({
         </Text>
       )}
       {footer}
-    </View>
+    </>
+  );
+
+  if (!confirmed) return <View className={CARD}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="약속 상세를 열어요"
+      onPress={onOpenDetail}
+      className={CARD}
+    >
+      {({ pressed }) => (
+        <>
+          {content}
+          <InteractionLayer pressed={pressed} color={semantic.fill.boldest} radius={12} />
+        </>
+      )}
+    </Pressable>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -16,11 +16,13 @@ import {
   TopNavigation,
 } from '@/shared/components';
 
-import { withdraw, type WithdrawalReason } from '../../api/mypageApi';
+import { getWithdrawalNotice, withdraw, type WithdrawalReason } from '../../api/mypageApi';
+import { mypageKeys } from '../../api/queryKeys';
 import { useToastMessage } from '../../hooks/useToastMessage';
 import { ToastOverlay } from '../common/ToastOverlay';
 
 // G-1-5. 설정 - 탈퇴하기 (2729:31401). 안내 · 사유 선택(선택) · 확인 체크
+// 진행 중인 교환이 있으면(MB-5) 맨 위에 안내를 띄우고 확인 체크를 사유 바로 아래에 둔다 (G5-3 3466:89561)
 // → G-1-5-1 확인 모달 (2840:31787) → MB-6
 
 const NOTICES = [
@@ -47,11 +49,34 @@ function Notice({ children }: { children: string }) {
   );
 }
 
+/** G5-3 안내 칸: surface/deep · 테두리 stroke/subtler · r8 · 안쪽 16×14. 아래 제목까지 36 */
+function InProgressNotice({ count }: { count: number }) {
+  return (
+    <View className="mx-4 mb-9 mt-2 gap-1 rounded-8 border border-stroke-subtler bg-surface-deep px-4 py-3.5">
+      <Text className="font-sans text-label-lg font-semibold text-object-normal">
+        {`진행 중인 교환이 ${count}건 있어요`}
+      </Text>
+      <Text className="font-sans text-label-sm font-medium text-object-assistive">
+        {"탈퇴하면 잡혀 있는 약속은 자동으로 취소되고, 상대에게\n'약속이 취소됐어요' 알림이 가요"}
+      </Text>
+    </View>
+  );
+}
+
 export function WithdrawScreen() {
   const [toast, setToast] = useToastMessage();
   const [reason, setReason] = useState<WithdrawalReason | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [confirming, setConfirming] = useState(false);
+
+  // 안내만 하고 탈퇴를 막지는 않는다. 불러오지 못하면 안내 없이 보여준다
+  const notice = useQuery({
+    queryKey: mypageKeys.withdrawalNotice,
+    queryFn: getWithdrawalNotice,
+    staleTime: 0,
+  });
+  const inProgressCount = notice.data?.inProgressExchangeCount ?? 0;
+  const inProgress = inProgressCount > 0;
 
   // MB-6: 카카오 · 네이버 연결 끊기(SDK)를 먼저 하고 탈퇴 API 를 부른다
   const leave = useMutation({
@@ -66,10 +91,19 @@ export function WithdrawScreen() {
     },
   });
 
+  const agreeCheckbox = (
+    <Checkbox
+      status={agreed ? 'checked' : 'unchecked'}
+      label="위 내용을 확인했습니다"
+      onPress={() => setAgreed((value) => !value)}
+    />
+  );
+
   return (
     <View className="flex-1 bg-surface-standard">
       <TopNavigation type="screen" title="탈퇴하기" onBack={() => router.back()} />
       <ScrollView contentContainerClassName="pb-6 pt-4">
+        {inProgress ? <InProgressNotice count={inProgressCount} /> : null}
         <Text className="h-[26px] px-4 font-sans text-title-2 font-semibold text-object-bold">
           탈퇴하기 전에 확인해주세요
         </Text>
@@ -79,10 +113,10 @@ export function WithdrawScreen() {
           ))}
         </View>
 
-        {/* 디바이더 360 가운데, 안내와 32 · 사유와 24 */}
-        <Divider className="mx-[7.5px] mt-8" />
+        {/* 디바이더 360 가운데, 안내와 32 · 사유와 24 (G5-3 은 둘 다 28) */}
+        <Divider className={`mx-[7.5px] ${inProgress ? 'mt-7' : 'mt-8'}`} />
 
-        <View className="mt-6 gap-4 px-4">
+        <View className={`gap-4 px-4 ${inProgress ? 'mt-7' : 'mt-6'}`}>
           <Text className="font-sans text-title-2 font-semibold text-object-boldest">
             탈퇴사유를 알려주세요
           </Text>
@@ -95,17 +129,12 @@ export function WithdrawScreen() {
                 onPress={() => setReason(item.value)}
               />
             ))}
+            {inProgress ? agreeCheckbox : null}
           </View>
         </View>
       </ScrollView>
 
-      <View className="px-5 pb-2">
-        <Checkbox
-          status={agreed ? 'checked' : 'unchecked'}
-          label="위 내용을 확인했습니다"
-          onPress={() => setAgreed((value) => !value)}
-        />
-      </View>
+      {inProgress ? null : <View className="px-5 pb-2">{agreeCheckbox}</View>}
       {/* 메인 버튼은 회색(secondary). 확인 체크 전에는 누를 수 없다 */}
       <ActionArea
         main={{

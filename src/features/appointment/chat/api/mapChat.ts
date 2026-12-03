@@ -5,6 +5,7 @@ import type {
 } from '@/features/completion/review';
 import type { CompletionState } from '@/features/completion/review/types';
 
+import type { OutboxItem } from '../store/useOutboxStore';
 import type {
   Appointment,
   ChatMessage,
@@ -21,16 +22,31 @@ import type {
   ChatRoomSummaryResponse,
   InputDisabledReason,
   MessageResponse,
+  SystemMessageContent,
 } from './chatApi';
-import type { ExchangeResponse, OfferedItemResponse } from './exchangeApi';
+import type { ExchangeResponse, OfferedItemResponse, PostSummaryResponse } from './exchangeApi';
 
 // 서버 응답 → 화면 타입. 화면은 목업과 같은 모양(ChatRoomSummary · ChatRoomDetail)을 그대로 쓴다.
 
 const INPUT_DISABLED_MESSAGE: Record<InputDisabledReason, string> = {
   OTHER_EXCHANGE_COMPLETED: '다른 사람과 교환이 완료되어 대화할 수 없어요',
-  COUNTERPART_LEFT: '상대가 채팅방을 나갔어요',
-  BLOCKED: '차단한 상대와는 대화할 수 없어요',
+  COUNTERPART_LEFT: '상대방이 대화방을 나갔어요',
+  BLOCKED: '대화할 수 없는 상대에요',
+  COUNTERPART_WITHDRAWN: '탈퇴한 사용자와는 대화할 수 없어요',
+  COUNTERPART_RESTRICTED: '지금은 대화할 수 없는 상태에요',
+  // TODO: Figma E5-5 는 'N월 N일까지' 를 함께 보여준다. CH-2 에는 해제 날짜가 없어 MB-2 restrictedUntil 이 오면 붙인다
+  MEMBER_RESTRICTED: '이용이 제한되었어요',
 };
+
+const READ_ONLY_MESSAGE = '대화할 수 없는 채팅방이에요';
+
+/** 입력창 대신 보여줄 안내. 앱이 모르는 이유가 와도 입력은 막는다 */
+function toInputDisabledMessage({ inputDisabledReason, status }: ChatRoomResponse) {
+  if (inputDisabledReason) {
+    return INPUT_DISABLED_MESSAGE[inputDisabledReason] ?? READ_ONLY_MESSAGE;
+  }
+  return status === 'READ_ONLY' ? READ_ONLY_MESSAGE : null;
+}
 
 /** 화면에 따로 그릴 카드가 없는 카드 메시지는 안내 문구로 보여준다 */
 const CARD_NOTICE: Partial<Record<CardType, string>> = {
@@ -52,6 +68,7 @@ export function toExchangeStatus(
 ): ExchangeStatus {
   if (badge === 'COMPLETED' || status === 'COMPLETED') return 'completed';
   if (badge === 'RESERVED' || status === 'RESERVED') return 'reserved';
+  if (status === 'DELETED') return 'deleted';
   return 'available';
 }
 
@@ -92,13 +109,18 @@ function offerSummary(items: ExchangeItem[]) {
   return items.length === 1 ? items[0].name : `${items[0].name} 외 ${items.length - 1}개`;
 }
 
-export function toAppointment(appointment: AppointmentResponse): Appointment {
+/** requestItems: 약속의 물건에는 개봉 여부가 없어서 같은 첨부 아이템에서 가져온다 */
+export function toAppointment(
+  appointment: AppointmentResponse,
+  requestItems: ExchangeItem[],
+): Appointment {
   return {
     meetAt: appointment.scheduledAt ?? appointment.confirmedAt ?? appointment.createdAt,
     place: appointment.place?.name ?? '',
     items: appointment.items.map((item) => ({
       id: String(item.offeredItemId),
       name: item.name,
+      condition: requestItems.find(({ id }) => id === String(item.offeredItemId))?.condition,
       imageUrl: item.thumbnailUrl ?? undefined,
     })),
     isNow: appointment.timeType === 'NOW',
@@ -108,8 +130,9 @@ export function toAppointment(appointment: AppointmentResponse): Appointment {
 function toProposalState(status: AppointmentStatus): ProposalState {
   if (status === 'PROPOSED') return 'pending';
   if (status === 'CONFIRMED' || status === 'COMPLETED' || status === 'NOT_MET') return 'accepted';
-  if (status === 'REJECTED' || status === 'AUTO_REJECTED') return 'rejected';
-  // WITHDRAWN · EXPIRED · CANCELED
+  if (status === 'REJECTED') return 'rejected';
+  if (status === 'CANCELED') return 'canceled';
+  // WITHDRAWN · EXPIRED · AUTO_REJECTED (다른 제안이 수락돼 자동으로 취소된 제안)
   return 'withdrawn';
 }
 
@@ -130,6 +153,64 @@ export function appointmentIdsOf(messages: MessageResponse[]) {
   return [...ids];
 }
 
+/** 아직 저장되지 않은 내 메시지 → 말풍선. 서버에 이미 있는 메시지는 뺀다 */
+export function toOutboxMessages(items: OutboxItem[], messages: MessageResponse[]): ChatMessage[] {
+  const savedIds = new Set(messages.map((message) => message.clientMessageId));
+  return items
+    .filter(({ id }) => !savedIds.has(id))
+    .flatMap(({ id, sentAt, failed, content }): ChatMessage[] => {
+      const base = { sentAt, sender: 'me' as const };
+      if (content.type === 'text') {
+        const outbox = { id, failed, showActions: true };
+        return [{ ...base, id, outbox, type: 'text', text: content.text }];
+      }
+      return content.uris.map((uri, index) => ({
+        ...base,
+        id: `${id}-${index}`,
+        outbox: { id, failed, showActions: index === content.uris.length - 1 },
+        type: 'image',
+        uri,
+      }));
+    });
+}
+
+type Sender = ChatMessage['sender'];
+type PostCard =
+  | { type: 'postUpdated'; sender: Sender; text: string; postId?: number }
+  | { type: 'postDeleted'; sender: Sender };
+
+/**
+ * 게시글 수정 · 삭제 시스템 메시지 → 카드 (E-2-7 ~ E-2-9). 다른 시스템 메시지면 null.
+ * 시스템 메시지에는 보낸 사람이 없어서 글 주인으로 본다: TARGET 은 요청받은 글, ATTACHED 는 요청자가 첨부한 글
+ */
+function toPostCard(
+  { code, text, link }: SystemMessageContent,
+  { post: target, owner, requester, offeredItems }: ExchangeResponse,
+  senderOf: (userId: number) => Sender,
+): PostCard | null {
+  if (code === 'TARGET_POST_DELETED') {
+    return { type: 'postDeleted', sender: senderOf(owner.userId) };
+  }
+
+  let post: PostSummaryResponse | null | undefined;
+  if (code === 'TARGET_POST_UPDATED') {
+    post = target;
+  } else if (code === 'ATTACHED_POST_UPDATED' && link?.type === 'POST') {
+    post = offeredItems.find((item) => item.post?.id === link.id)?.post;
+  }
+  if (!post) return null;
+
+  const sender = senderOf(code === 'TARGET_POST_UPDATED' ? owner.userId : requester.userId);
+  const message = `‘${post.title}’ 게시글을 수정했어요`;
+  return {
+    type: 'postUpdated',
+    sender,
+    // 나중에 삭제돼 제목을 모르면 서버 문구를 쓴다
+    text: !post.title ? text : sender === 'me' ? message : `상대방이 ${message}`,
+    postId: post.status === 'DELETED' ? undefined : post.id,
+  };
+}
+
 type RoomSources = {
   room: ChatRoomResponse;
   messages: MessageResponse[];
@@ -148,7 +229,7 @@ export function toChatRoomDetail({
   appointments,
 }: RoomSources): ChatRoomDetail {
   const partnerId = room.counterpart.userId;
-  const senderOf = (userId: number) => (userId === partnerId ? 'other' : 'me');
+  const senderOf = (userId: number): Sender => (userId === partnerId ? 'other' : 'me');
   const requestItems = exchange?.offeredItems.map(toOfferedItem) ?? [];
 
   // 오래된 것부터. 같은 약속의 제안 카드가 있으면 확정 카드는 따로 그리지 않는다 (제안 카드가 '약속 확정' 으로 바뀐다)
@@ -193,8 +274,20 @@ export function toChatRoomDetail({
             text: `장소: ${message.content.name}`,
           },
         ];
-      case 'SYSTEM':
-        return [{ id, sentAt, sender: 'other', type: 'system', text: message.content.text }];
+      case 'SYSTEM': {
+        const postCard = exchange ? toPostCard(message.content, exchange, senderOf) : null;
+        if (postCard) return [{ id, sentAt, ...postCard }];
+        return [
+          {
+            id,
+            sentAt,
+            sender: 'other',
+            type: 'system',
+            text: message.content.text,
+            boxed: message.content.code === 'COUNTERPART_LEFT',
+          },
+        ];
+      }
       case 'CARD': {
         const { cardType, targetId } = message.content;
         if (cardType === 'EXCHANGE_ITEMS') {
@@ -220,7 +313,7 @@ export function toChatRoomDetail({
               sentAt,
               sender: 'other',
               type: 'completion',
-              appointment: toAppointment(appointment),
+              appointment: toAppointment(appointment, requestItems),
               state: toCompletionState(appointment.confirmation),
               appointmentId: targetId,
             },
@@ -233,9 +326,9 @@ export function toChatRoomDetail({
             sentAt,
             sender: senderOf(appointment.proposerUserId),
             type: 'proposal',
-            appointment: toAppointment(appointment),
+            appointment: toAppointment(appointment, requestItems),
             state:
-              cardType === 'APPOINTMENT_CONFIRMED'
+              cardType === 'APPOINTMENT_CONFIRMED' && appointment.status !== 'CANCELED'
                 ? 'accepted'
                 : toProposalState(appointment.status),
             appointmentId: targetId,
@@ -254,8 +347,10 @@ export function toChatRoomDetail({
       exchangeCount: room.counterpart.completedCount,
     },
     post: {
-      postId: exchange?.post.status === 'DELETED' ? undefined : exchange?.post.id,
-      title: exchange?.post.title ?? (exchange ? '삭제된 교환글' : ''),
+      id: exchange && exchange.post.status !== 'DELETED' ? exchange.post.id : undefined,
+      // E-2-9 설명: 글이 삭제되면 상단 카드에 "삭제된 게시글이에요"
+      title:
+        exchange?.post.status === 'DELETED' ? '삭제된 게시글이에요' : (exchange?.post.title ?? ''),
       thumbnailUrl: exchange?.post.thumbnailUrl ?? undefined,
       offerSummary: offerSummary(requestItems),
       status: exchange ? toExchangeStatus(exchange.post.status) : 'available',
@@ -263,17 +358,14 @@ export function toChatRoomDetail({
     },
     requestItems,
     messages: chat,
-    appointment: current?.status === 'CONFIRMED' ? toAppointment(current) : null,
+    appointment: current?.status === 'CONFIRMED' ? toAppointment(current, requestItems) : null,
     remote: {
       chatRoomId: room.chatRoomId,
       exchangeId: room.exchangeId,
       notificationEnabled: room.notificationEnabled,
       leaveImpact: room.leaveImpact,
-      inputDisabledMessage: room.inputDisabledReason
-        ? INPUT_DISABLED_MESSAGE[room.inputDisabledReason]
-        : room.status === 'READ_ONLY'
-          ? '대화할 수 없는 채팅방이에요'
-          : null,
+      appointmentButton: exchange?.appointmentButton ?? 'PROPOSE_DISABLED',
+      inputDisabledMessage: toInputDisabledMessage(room),
     },
   };
 }

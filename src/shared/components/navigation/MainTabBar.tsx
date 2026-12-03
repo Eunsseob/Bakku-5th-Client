@@ -26,12 +26,21 @@ type MainTabBarProps = {
   onSelect?: (tab: MainTab) => void;
   /** 하단 홈 인디케이터 여백 */
   safeArea?: boolean;
+  /** 채팅 탭에 보여줄 안 읽은 메시지 수. 0 이면 배지가 없다 */
+  chatUnreadCount?: number;
 };
 
-export default function MainTabBar({ active, onSelect, safeArea = true }: MainTabBarProps) {
+export default function MainTabBar({
+  active,
+  onSelect,
+  safeArea = true,
+  chatUnreadCount = 0,
+}: MainTabBarProps) {
   return (
     <BottomNavigation
-      items={[...TABS]}
+      items={TABS.map<BottomNavigationItem<MainTab>>((tab) =>
+        tab.key === 'chat' ? { ...tab, badge: chatUnreadCount } : tab,
+      )}
       selectedKey={active}
       safeArea={safeArea}
       onSelect={(tab) => {

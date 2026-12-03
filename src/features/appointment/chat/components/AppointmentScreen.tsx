@@ -9,6 +9,7 @@ import LocationSelection from '@/features/post-create/components/LocationSelecti
 import { ActionArea, EmptyState, Toast, TopNavigation } from '@/shared/components';
 
 import { useChatRoom } from '../hooks/useChatRoom';
+import { usePreferredPlace } from '../hooks/usePreferredPlace';
 import type { AppointmentDraft } from '../types';
 import { formatClock, formatMonthDay } from '../utils/formatTime';
 import {
@@ -47,10 +48,10 @@ function upcomingDays(today: Date) {
   });
 }
 
-/** 30분 단위 시간 (서버: 분은 10의 배수). 오늘이면 지금 이후만 */
+/** 10분 단위 시간. 오늘이면 지금 이후만 */
 function timeSlots(day: Date, now: Date) {
   const slots: Date[] = [];
-  for (let minutes = 9 * 60; minutes <= 22 * 60; minutes += 30) {
+  for (let minutes = 9 * 60; minutes <= 22 * 60; minutes += 10) {
     const slot = startOfDay(day);
     slot.setMinutes(minutes);
     if (slot > now) slots.push(slot);
@@ -68,15 +69,16 @@ function FieldLabel({ children }: { children: string }) {
 export function AppointmentScreen({ roomId }: { roomId: string }) {
   const chat = useChatRoom(roomId);
   const { room } = chat;
-  const [now] = useState(() => new Date());
+  /** 날짜 · 시간 시트를 열 때마다 새로 맞춘다 */
+  const [now, setNow] = useState(() => new Date());
 
   const [dateChoice, setDateChoice] = useState<'today' | 'pick' | null>(null);
   const [pickedDate, setPickedDate] = useState<Date | null>(null);
   const [timeChoice, setTimeChoice] = useState<'now' | 'pick' | null>(null);
   const [pickedTime, setPickedTime] = useState<Date | null>(null);
-  const [place, setPlace] = useState<Place | null>(null);
+  const [pickedPlace, setPickedPlace] = useState<Place | null>(null);
   /** 장소 선택 화면을 다시 열 때 넘겨줄 지역 이름 */
-  const [placeRegion, setPlaceRegion] = useState('');
+  const [pickedRegion, setPickedRegion] = useState('');
   const [pickedItemIds, setPickedItemIds] = useState<string[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [placeOpen, setPlaceOpen] = useState(false);
@@ -86,6 +88,11 @@ export function AppointmentScreen({ roomId }: { roomId: string }) {
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const fieldY = useRef<Partial<Record<Field, number>>>({});
+
+  // 장소 기본값은 게시글의 희망 장소
+  const preferred = usePreferredPlace(room?.post.id);
+  const place = pickedPlace ?? preferred?.place ?? null;
+  const placeRegion = pickedPlace ? pickedRegion : (preferred?.regionName ?? '');
 
   const day = dateChoice === 'today' ? startOfDay(now) : pickedDate;
   const days = useMemo(() => upcomingDays(now), [now]);
@@ -147,6 +154,11 @@ export function AppointmentScreen({ roomId }: { roomId: string }) {
     setPickedDate(null);
   };
 
+  const openSheet = (next: Sheet) => {
+    setNow(new Date());
+    setSheet(next);
+  };
+
   const toggleItem = (itemId: string) =>
     setPickedItemIds((ids) =>
       ids.includes(itemId) ? ids.filter((id) => id !== itemId) : [...ids, itemId],
@@ -164,6 +176,12 @@ export function AppointmentScreen({ roomId }: { roomId: string }) {
     const isNow = timeChoice === 'now';
     const meetAt = isNow ? new Date() : pickedTime;
     if (!meetAt) return;
+    // 화면을 열어둔 사이 고른 시간이 지났으면 다시 고르게 한다
+    if (!isNow && meetAt <= new Date()) {
+      setPickedTime(null);
+      scrollRef.current?.scrollTo({ y: fieldY.current.time ?? 0, animated: true });
+      return;
+    }
 
     setBusy(true);
     try {
@@ -213,7 +231,7 @@ export function AppointmentScreen({ roomId }: { roomId: string }) {
                 placeholder="직접 선택"
                 accessibilityLabel="날짜 직접 선택"
                 value={dateChoice === 'pick' && pickedDate ? formatMonthDay(pickedDate) : undefined}
-                onPress={() => setSheet('date')}
+                onPress={() => openSheet('date')}
               />
             </View>
             <FieldError message={shown('date')} />
@@ -231,7 +249,7 @@ export function AppointmentScreen({ roomId }: { roomId: string }) {
                 placeholder="직접 선택"
                 accessibilityLabel="시간 직접 선택"
                 value={timeChoice === 'pick' && pickedTime ? formatClock(pickedTime) : undefined}
-                onPress={() => setSheet('time')}
+                onPress={() => openSheet('time')}
               />
               <SelectionCard
                 title="지금 바로"
@@ -332,8 +350,8 @@ export function AppointmentScreen({ roomId }: { roomId: string }) {
               initialPoint={place ? { latitude: place.lat, longitude: place.lng } : undefined}
               onClose={() => setPlaceOpen(false)}
               onConfirm={(location, regionName, point) => {
-                setPlaceRegion(regionName);
-                setPlace({ name: location, lat: point.latitude, lng: point.longitude });
+                setPickedRegion(regionName);
+                setPickedPlace({ name: location, lat: point.latitude, lng: point.longitude });
                 setPlaceOpen(false);
               }}
             />

@@ -8,7 +8,7 @@ import { useCallback, useState } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getTerms } from '@/features/auth/api/terms';
+import { getTerms, termsUrl } from '@/features/auth/api/terms';
 import { useSignupStore } from '@/features/auth/store/useSignupStore';
 import Profile from './profile';
 
@@ -66,8 +66,7 @@ export default function Terms() {
 
   const openTerm = async (url: string | null) => {
     try {
-      if (!url || !/^https?:\/\//i.test(url) || /[{}]/.test(url))
-        throw new Error('Invalid terms URL');
+      if (!url) throw new Error('Invalid terms URL');
       await openBrowserAsync(url);
     } catch {
       Alert.alert('약관 본문을 열 수 없어요', '잠시 후 다시 시도해 주세요.');
@@ -183,7 +182,7 @@ export default function Terms() {
                         size="lg"
                         hierarchy="tertiary"
                         accessibilityLabel={`${term.title} 내용 보기`}
-                        onPress={() => void openTerm(term.url)}
+                        onPress={() => void openTerm(termsUrl(term.termsType, term.url))}
                         className="h-11 w-5 items-center justify-center self-center"
                       />
                     )}

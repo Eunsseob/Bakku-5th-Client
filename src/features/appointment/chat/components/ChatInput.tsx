@@ -1,7 +1,7 @@
 import { ArrowUpIcon } from 'phosphor-react-native/src/icons/ArrowUp';
 import { PlusIcon } from 'phosphor-react-native/src/icons/Plus';
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { semantic } from '@/design-tokens';
@@ -48,6 +48,23 @@ function RoundIconButton({
   );
 }
 
+/** 메시지 최대 글자 수 (E-2) */
+const MAX_LENGTH = 1000;
+
+/** E-5 대화할 수 없을 때: 입력창과 같은 회색 칸에 안내만 가운데 보여준다 */
+export function ChatInputNotice({ message }: { message: string }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="bg-surface-standard px-2 pt-2" style={{ paddingBottom: insets.bottom + 8 }}>
+      <View className="rounded-24 bg-surface-deeper p-4">
+        <Text className="text-center font-sans text-label-lg font-medium text-object-subtle">
+          {message}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 type ChatInputProps = {
   onSend: (text: string) => void;
   onPlusPress: () => void;
@@ -79,6 +96,7 @@ export function ChatInput({ onSend, onPlusPress }: ChatInputProps) {
           value={text}
           onChangeText={setText}
           multiline
+          maxLength={MAX_LENGTH}
           placeholder="메시지를 입력해주세요"
           placeholderTextColor={semantic.object.subtle}
           accessibilityLabel="메시지 입력"

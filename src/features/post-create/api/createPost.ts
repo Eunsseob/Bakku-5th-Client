@@ -88,7 +88,10 @@ async function compressPhoto(uri: string) {
   }
 }
 
-export async function uploadPostImages(photos: string[], purpose: 'POST' | 'EXCHANGE' = 'POST') {
+export async function uploadPostImages(
+  photos: string[],
+  purpose: 'POST' | 'EXCHANGE' | 'CHAT' = 'POST',
+) {
   const form = new FormData();
   const isWeb = Platform.OS === 'web';
   const temporaryUris: string[] = [];

@@ -10,12 +10,19 @@ type ModalAction = {
   onPress: () => void;
 };
 
+type ModalPrimaryAction = ModalAction & {
+  /** 나가기처럼 되돌릴 수 없는 동작이면 빨간 버튼 */
+  destructive?: boolean;
+  /** 버튼 상태 색을 직접 고를 때. destructive 보다 먼저 쓴다 */
+  feedback?: ButtonFeedback;
+};
+
 type ModalProps = {
   visible: boolean;
   title?: string;
   description?: string;
   /** 진한 버튼 */
-  primary: ModalAction & { feedback?: ButtonFeedback };
+  primary: ModalPrimaryAction;
   /** 회색 버튼 */
   secondary?: ModalAction;
   buttonLayout?: ModalButtonLayout;
@@ -35,11 +42,12 @@ export function Modal({
   onRequestClose,
 }: ModalProps) {
   const vertical = buttonLayout === 'vertical';
+  const feedback = primary.feedback ?? (primary.destructive ? 'destructive' : undefined);
 
   const primaryButton = (
     <Button
-      hierarchy={primary.feedback ? 'accent' : 'primary'}
-      feedback={primary.feedback}
+      hierarchy={feedback ? 'accent' : 'primary'}
+      feedback={feedback}
       size="md"
       onPress={primary.onPress}
       className={vertical ? 'self-stretch' : 'flex-1'}
