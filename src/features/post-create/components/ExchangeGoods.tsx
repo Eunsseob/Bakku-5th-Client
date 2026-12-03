@@ -32,6 +32,9 @@ import { useValidationScroll } from '../utils/useValidationScroll';
 
 type ExchangeGoodsProps = {
   editing?: boolean;
+  chatEdit?: boolean;
+  submitting?: boolean;
+  submitToast?: string | null;
   progress: ExchangeProgressValue;
   tags: string[];
   onTagsPress: () => void;
@@ -63,6 +66,7 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
   >();
 
   const descriptionKeyboard = useKeyboardGapForLastField(scrollRef);
+  const { chatEdit, submitting, submitToast } = props;
   const titleLength = props.title.trim().length;
   const photoError = props.photos.length ? undefined : '제품 사진을 한 장 이상 추가해 주세요.';
   const titleError =
@@ -77,7 +81,7 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
     setSubmitted(true);
     if (photoError) focusError('photos', photoError);
     else if (titleError) focusError('title', titleError, titleRef.current);
-    else if (categoryError) focusError('category', categoryError);
+    else if (!chatEdit && categoryError) focusError('category', categoryError);
     else if (conditionError) focusError('condition', conditionError);
     else props.onNext();
   };
@@ -90,7 +94,7 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
     >
       <TopNavigation
         type="screen"
-        title={props.editing ? '교환글 수정' : '교환글 작성'}
+        title={chatEdit ? '제품 정보 수정' : props.editing ? '교환글 수정' : '교환글 작성'}
         onBack={props.onBack}
         trailingLabel="그만두기"
         onTrailingPress={props.onQuit}
@@ -106,12 +110,16 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
         }}
         {...descriptionKeyboard.scrollProps}
       >
-        <ExchangeProgress {...props.progress} />
+        {!chatEdit && <ExchangeProgress {...props.progress} />}
         <Text
           style={{ includeFontPadding: false }}
-          className="mt-[22px] font-sans text-[20px] leading-[26px] tracking-[-0.2px] text-[#030712]"
+          className={
+            chatEdit
+              ? 'mt-8 font-sans text-[24px] leading-8 tracking-[-0.48px] text-[#2E303D]'
+              : 'mt-[22px] font-sans text-[20px] leading-[26px] tracking-[-0.2px] text-[#030712]'
+          }
         >
-          어떤 굿즈를 내놓을까요?
+          {chatEdit ? '교환할 제품을 알려주세요.' : '어떤 굿즈를 내놓을까요?'}
         </Text>
         <View onLayout={fieldLayout('photos')} className="mt-8 gap-3">
           <Text
@@ -221,37 +229,39 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
             error={submitted || titleTouched ? titleError : undefined}
           />
         </View>
-        <View onLayout={fieldLayout('category')} className="mt-8 gap-3">
-          <Text className="font-sans text-[14px] leading-5 text-[#030712]">카테고리</Text>
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel="카테고리"
-            className="flex-row flex-wrap gap-2"
-          >
-            {(Object.keys(postCategories) as PostCategoryLabel[]).map((label) => (
-              <Chip
-                key={label}
-                size="sm"
-                accessibilityRole="radio"
-                accessibilityState={{ checked: props.category === label }}
-                hierarchy={props.category === label ? 'primary' : 'secondary'}
-                variant={props.category === label ? 'solid' : 'outlined'}
-                onPress={() => props.onCategoryChange(label)}
-                className="!h-[38px] !px-0"
-                style={{
-                  width: label === '기타' ? 53 : 65,
-                  backgroundColor: props.category === label ? '#364153' : '#FFFFFF',
-                  borderColor: submitted && categoryError ? '#EC0042' : '#D1D5DC',
-                }}
-              >
-                {label}
-              </Chip>
-            ))}
+        {!chatEdit && (
+          <View onLayout={fieldLayout('category')} className="mt-8 gap-3">
+            <Text className="font-sans text-[14px] leading-5 text-[#030712]">카테고리</Text>
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="카테고리"
+              className="flex-row flex-wrap gap-2"
+            >
+              {(Object.keys(postCategories) as PostCategoryLabel[]).map((label) => (
+                <Chip
+                  key={label}
+                  size="sm"
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: props.category === label }}
+                  hierarchy={props.category === label ? 'primary' : 'secondary'}
+                  variant={props.category === label ? 'solid' : 'outlined'}
+                  onPress={() => props.onCategoryChange(label)}
+                  className="!h-[38px] !px-0"
+                  style={{
+                    width: label === '기타' ? 53 : 65,
+                    backgroundColor: props.category === label ? '#364153' : '#FFFFFF',
+                    borderColor: submitted && categoryError ? '#EC0042' : '#D1D5DC',
+                  }}
+                >
+                  {label}
+                </Chip>
+              ))}
+            </View>
+            {submitted && categoryError && (
+              <Text className="font-sans text-label-md text-theme-red-bold">{categoryError}</Text>
+            )}
           </View>
-          {submitted && categoryError && (
-            <Text className="font-sans text-label-md text-theme-red-bold">{categoryError}</Text>
-          )}
-        </View>
+        )}
         <View onLayout={fieldLayout('condition')} className="mt-8 gap-3">
           <Text className="font-sans text-[14px] leading-5 text-[#030712]">제품 상태</Text>
           <View
@@ -283,27 +293,29 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
             <Text className="font-sans text-label-md text-theme-red-bold">{conditionError}</Text>
           )}
         </View>
-        <View className="mt-8 gap-3">
-          <Text className="font-sans text-[14px] leading-5 tracking-[-0.14px] text-[#030712]">
-            태그 (선택)
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`태그 추가, ${props.tags.length}/5개`}
-            onPress={props.onTagsPress}
-            className="h-[50px] flex-row items-center gap-2 rounded-lg border border-[#D1D5DC] px-3.5"
-          >
-            <Text
-              numberOfLines={1}
-              className={`flex-1 font-sans text-[16px] leading-[26px] ${props.tags.length ? 'text-[#030712]' : 'text-[#99A1AF]'}`}
-            >
-              {props.tags.length
-                ? props.tags.map((tag) => `#${tag}`).join(' ')
-                : '#제품명, #캐릭터명, #작품명'}
+        {!chatEdit && (
+          <View className="mt-8 gap-3">
+            <Text className="font-sans text-[14px] leading-5 tracking-[-0.14px] text-[#030712]">
+              태그 (선택)
             </Text>
-            <Icon icon={CaretRightIcon} size="xl" color="#364153" />
-          </Pressable>
-        </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`태그 추가, ${props.tags.length}/5개`}
+              onPress={props.onTagsPress}
+              className="h-[50px] flex-row items-center gap-2 rounded-lg border border-[#D1D5DC] px-3.5"
+            >
+              <Text
+                numberOfLines={1}
+                className={`flex-1 font-sans text-[16px] leading-[26px] ${props.tags.length ? 'text-[#030712]' : 'text-[#99A1AF]'}`}
+              >
+                {props.tags.length
+                  ? props.tags.map((tag) => `#${tag}`).join(' ')
+                  : '#제품명, #캐릭터명, #작품명'}
+              </Text>
+              <Icon icon={CaretRightIcon} size="xl" color="#364153" />
+            </Pressable>
+          </View>
+        )}
         <View className="mt-8" onLayout={descriptionKeyboard.onFieldLayout}>
           <TextField
             label="자세한 설명"
@@ -321,25 +333,27 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
       <View
         className="shrink-0 bg-white px-4 pt-3"
         style={{
-          paddingBottom: 8 + insets.bottom,
+          paddingBottom: 8 + (chatEdit ? Math.max(34, insets.bottom) : insets.bottom),
           display: descriptionKeyboard.active ? 'none' : 'flex',
         }}
       >
-        {toast && (
+        {(toast || submitToast) && (
           <View
             pointerEvents="none"
             className="-mx-2"
             style={{ marginBottom: Math.max(8, 114 - (8 + insets.bottom + 52 + 12)) }}
           >
-            <Toast title={toast} className="min-h-11 !bg-[#2E303D]" />
+            <Toast title={toast || submitToast || ''} className="min-h-11 !bg-[#2E303D]" />
           </View>
         )}
         <Button
           hierarchy="primary"
+          size={chatEdit ? 'lg' : undefined}
           onPress={next}
-          className="!h-[52px] self-stretch !rounded-xl !bg-[#364153]"
+          disabled={submitting}
+          className={`!h-[52px] self-stretch !rounded-xl ${chatEdit ? '!bg-[#9C43FF]' : '!bg-[#364153]'}`}
         >
-          다음
+          {chatEdit ? (submitting ? '수정 중…' : '수정하기') : '다음'}
         </Button>
       </View>
       <PhotoSelection

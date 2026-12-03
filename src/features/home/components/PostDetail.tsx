@@ -11,7 +11,6 @@ import {
 } from '@/shared/components';
 import { InteractionLayer } from '@/shared/components/decoration/InteractionLayer';
 import { type InfiniteData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { ArrowsClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowsClockwise';
@@ -30,14 +29,12 @@ import {
   ScrollView,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   deletePost,
   getPostDetail,
-  postAuthorKey,
   postDeleteError,
   postDeleteLockedMessage,
   postDetailError,
@@ -51,7 +48,9 @@ import { timeAgo } from '../utils/timeAgo';
 import OtherPostDetails from './OtherPostDetails';
 import MapCanvas from './MapCanvas';
 import MapPreviewButton from './MapPreviewButton';
-import PostPhotoViewer from './PostPhotoViewer';
+import PostGallery from './PostGallery';
+import PostPreviewText from './PostPreviewText';
+import ChatPostEditSheet from './ChatPostEditSheet';
 
 function DetailDivider() {
   return (
@@ -133,7 +132,12 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 }
 
 export default function PostDetail() {
-  const { id, reportCompleted } = useLocalSearchParams<{ id: string; reportCompleted?: string }>();
+  const { id, fromChat, reportCompleted } = useLocalSearchParams<{
+    id: string;
+    fromChat?: string;
+    reportCompleted?: string;
+  }>();
+  const isChatPreview = fromChat === '1';
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionId = useAuthStore((state) => state.sessionId);
   const queryInstance = useId();
@@ -147,17 +151,14 @@ export default function PostDetail() {
     retry: false,
   });
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const photoWidth = width - insets.left - insets.right;
   const [mapOpen, setMapOpen] = useState(false);
   const [postMenuOpen, setPostMenuOpen] = useState(false);
+  const pendingChatPostEdit = useRef(false);
   const [exchangeSheetOpen, setExchangeSheetOpen] = useState(false);
   const pendingExchangeRoute = useRef<'/post/request' | '/post/select-offer' | null>(null);
   const [dismissedReport, setDismissedReport] = useState<string>();
   const [deleteBusy, setDeleteBusy] = useState(false);
   const deleteInProgress = useRef(false);
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now);
   const showReportToast = !!detail.data && !!reportCompleted && reportCompleted !== dismissedReport;
   useEffect(() => {
@@ -345,9 +346,7 @@ export default function PostDetail() {
   const isOtherPost = !post.isMine;
   const activeNowExchange = isNow && remainingMs > 0;
   const useSharedDetails = isOtherPost || isNow;
-  const photoHeight = useSharedDetails ? 300 : photoWidth;
   const authorName = post.author.nickname;
-  const showAction = !post.isMine || requestCount > 0;
   const actionDisabled = !post.isMine && !post.chatRoomId && !post.canRequest;
   const canOpenExchangeSheet = !post.isMine && !post.chatRoomId && post.canRequest;
   const closeExchangeSheet = () => setExchangeSheetOpen(false);
@@ -358,7 +357,9 @@ export default function PostDetail() {
     if (Platform.OS !== 'ios') router.push({ pathname, params: { id } });
   };
   const actionLabel = post.isMine
-    ? `받은 교환 요청 ${requestCount}개 보기`
+    ? requestCount > 0
+      ? `받은 교환 요청 ${requestCount}개 보기`
+      : '받은 교환 요청 보기'
     : post.chatRoomId
       ? '채팅으로 이동'
       : post.canRequest
@@ -398,99 +399,14 @@ export default function PostDetail() {
       />
       <ScrollView
         className="flex-1"
+        contentContainerStyle={isChatPreview ? { paddingBottom: insets.bottom } : undefined}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: showAction ? 0 : insets.bottom }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ height: photoHeight }} className="overflow-hidden bg-[#E5E7EB]">
-          {post.photos?.length ? (
-            <ScrollView
-              horizontal
-              pagingEnabled
-              directionalLockEnabled
-              removeClippedSubviews={false}
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={(event) =>
-                setPhotoIndex(Math.round(event.nativeEvent.contentOffset.x / photoWidth))
-              }
-            >
-              {post.photos.map((source, index) => (
-                <Pressable
-                  key={`${source.uri}-${index}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`굿즈 사진 ${index + 1} 크게 보기`}
-                  onPress={() => setViewerIndex(index)}
-                >
-                  <Image
-                    source={source}
-                    cachePolicy="memory"
-                    onLoadStart={() => {
-                      if (__DEV__)
-                        console.info('[post-images] GET request', {
-                          url: source.uri.split(/[?#]/, 1)[0],
-                          authenticated: Boolean(source.headers?.Authorization),
-                        });
-                    }}
-                    onLoad={({ source: loaded, cacheType }) => {
-                      if (__DEV__)
-                        console.info('[post-images] GET loaded', {
-                          url: source.uri.split(/[?#]/, 1)[0],
-                          width: loaded.width,
-                          height: loaded.height,
-                          cacheType,
-                        });
-                    }}
-                    onError={({ error }) => {
-                      if (__DEV__)
-                        console.warn('[post-images] GET error', {
-                          url: source.uri.split(/[?#]/, 1)[0],
-                          error: error?.replace(source.uri, source.uri.split(/[?#]/, 1)[0]),
-                        });
-                    }}
-                    style={{ width: photoWidth, height: photoHeight }}
-                    contentFit="cover"
-                  />
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : (
-            <View className="flex-1 items-center justify-center">
-              <Text className="font-sans text-[13px] text-[#99A1AF]">사진</Text>
-            </View>
-          )}
-          {!!post.photos?.length && (
-            <View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                right: 12,
-                bottom: 12,
-                minWidth: useSharedDetails ? 41 : 45,
-                height: 24,
-                borderRadius: 12,
-                backgroundColor: useSharedDetails ? '#000A3161' : 'rgba(0,0,0,0.4)',
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 10,
-              }}
-            >
-              <Text
-                className="font-sans"
-                style={{
-                  fontSize: 12,
-                  lineHeight: 18,
-                  color: '#FFFFFF',
-                  includeFontPadding: false,
-                }}
-              >
-                {useSharedDetails
-                  ? `${Math.min(photoIndex + 1, post.photos.length)}/${post.photos.length}`
-                  : `${Math.min(photoIndex + 1, post.photos.length)} / ${post.photos.length}`}
-              </Text>
-            </View>
-          )}
-        </View>
-        {useSharedDetails ? (
+        <PostGallery photos={post.photos} compact={isChatPreview || useSharedDetails} />
+        {isChatPreview ? (
+          <PostPreviewText title={post.title} opened={post.opened} description={post.description} />
+        ) : useSharedDetails ? (
           <OtherPostDetails
             post={response}
             category={post.category}
@@ -499,8 +415,10 @@ export default function PostDetail() {
             exchangeTimeLeft={activeNowExchange ? remainingMs : undefined}
             expiringSoon={activeNowExchange && remainingMs <= exchangeExpiryWarningMs}
             onAuthorPress={() => {
-              queryClient.setQueryData(postAuthorKey(id, sessionId), post.author);
-              router.push({ pathname: '/post/author', params: { postId: id } });
+              router.push({
+                pathname: '/post/author',
+                params: { userId: String(post.author.userId), postId: String(post.id) },
+              });
             }}
           />
         ) : (
@@ -746,7 +664,7 @@ export default function PostDetail() {
           </>
         )}
       </ScrollView>
-      {showAction && (
+      {!isChatPreview && (
         <View
           style={{
             backgroundColor: '#FFFFFF',
@@ -762,7 +680,10 @@ export default function PostDetail() {
             disabled={actionDisabled}
             onPress={() => {
               if (post.isMine) {
-                Alert.alert(actionLabel, '이 화면은 준비 중이에요.');
+                router.push({
+                  pathname: '/post/received-requests/[postId]',
+                  params: { postId: String(post.id) },
+                });
               } else if (canOpenExchangeSheet) setExchangeSheetOpen(true);
               else if (post.chatRoomId) {
                 router.push({ pathname: '/chat/[id]', params: { id: String(post.chatRoomId) } });
@@ -839,7 +760,7 @@ export default function PostDetail() {
             feedback="destructive"
             onPress={() => {
               closePostMenu();
-              router.push({ pathname: '/post/report', params: { id } });
+              router.push({ pathname: '/post/report', params: { id, fromChat } });
             }}
           />
         </View>
@@ -849,8 +770,29 @@ export default function PostDetail() {
           </Button>
         </View>
       </BottomSheet>
+      {isChatPreview && post.isMine && (
+        <ChatPostEditSheet
+          visible={postMenuOpen}
+          onClose={closePostMenu}
+          onEdit={() => {
+            if (post.status !== 'AVAILABLE') {
+              Alert.alert('교환글 수정', postEditLockedMessage);
+              return;
+            }
+            if (Platform.OS === 'ios') pendingChatPostEdit.current = true;
+            closePostMenu();
+            if (Platform.OS !== 'ios')
+              router.push({ pathname: '/post/edit/[id]', params: { id, fromChat: '1' } });
+          }}
+          onDismiss={() => {
+            if (!pendingChatPostEdit.current) return;
+            pendingChatPostEdit.current = false;
+            router.push({ pathname: '/post/edit/[id]', params: { id, fromChat: '1' } });
+          }}
+        />
+      )}
       <Modal
-        visible={post.isMine && postMenuOpen}
+        visible={!isChatPreview && post.isMine && postMenuOpen}
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -1031,13 +973,6 @@ export default function PostDetail() {
         >
           <Toast title="신고를 완료했어요." className="bg-[#2E303D]" />
         </View>
-      )}
-      {viewerIndex !== null && (
-        <PostPhotoViewer
-          photos={post.photos}
-          initialIndex={viewerIndex}
-          onClose={() => setViewerIndex(null)}
-        />
       )}
       <Modal
         visible={mapOpen}

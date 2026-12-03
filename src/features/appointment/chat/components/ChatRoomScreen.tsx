@@ -149,17 +149,21 @@ const openPost = (postId: number) =>
  * BDS 채팅 상태 Chat State: 사진 48 r8 · 굿즈명 label/lg bold · ⇆ 14 + 제품명 label/sm · 상태 배지
  * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle. 누르면 게시글 상세 (목업 · 삭제된 글은 누를 수 없다)
  */
+function openChatPost(postId: number) {
+  router.push({ pathname: '/post/[id]', params: { id: String(postId), fromChat: '1' } });
+}
+
 function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
   const imageSource = useImageSource();
-  const { id } = post;
+  const postId = post.postId;
   return (
     <Pressable
-      accessibilityRole={id === undefined ? undefined : 'button'}
-      disabled={id === undefined}
-      onPress={() => {
-        if (id !== undefined) openPost(id);
-      }}
+      accessibilityRole={postId ? 'link' : undefined}
+      accessibilityLabel={postId ? `${post.title} 게시글 보기` : undefined}
+      disabled={!postId}
+      onPress={postId ? () => openChatPost(postId) : undefined}
       className="flex-row items-center gap-4 border-b border-stroke-subtle bg-surface-standard px-4 py-3"
+      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
     >
       {post.thumbnailUrl ? (
         <Image
@@ -511,6 +515,19 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
                   {showDate ? <DateDivider date={message.sentAt} /> : null}
                   <MessageItem
                     message={message}
+                    onRequestItemPress={(item) => {
+                      if (item.postId) {
+                        openChatPost(item.postId);
+                      } else if (item.hasOfferDetails && room.remote) {
+                        router.push({
+                          pathname: '/chat/offer',
+                          params: {
+                            exchangeId: String(room.remote.exchangeId),
+                            itemId: item.id,
+                          },
+                        });
+                      }
+                    }}
                     onAcceptProposal={setAcceptingId}
                     onRejectProposal={(messageId) => {
                       Promise.resolve(chat.reject(messageId)).catch(showError);

@@ -21,6 +21,7 @@ type BottomSheetProps = {
   onDismiss?: ModalProps['onDismiss'];
   animationType?: ModalProps['animationType'];
   minimumBottomInset?: number;
+  backdropColor?: string;
   className?: string;
   title?: string;
   description?: string;
@@ -41,6 +42,7 @@ export function BottomSheet({
   onDismiss,
   animationType = 'fade',
   minimumBottomInset = 0,
+  backdropColor,
   className = 'rounded-t-24 bg-surface-standard',
   title,
   description,
@@ -68,6 +70,7 @@ export function BottomSheet({
           accessibilityLabel="닫기"
           onPress={onRequestClose}
           className="absolute inset-0 bg-curtain-dim"
+          style={backdropColor ? { backgroundColor: backdropColor } : undefined}
         />
         <View
           accessibilityViewIsModal

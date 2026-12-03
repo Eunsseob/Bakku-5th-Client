@@ -8,7 +8,8 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import WritePost from './WritePost';
 
 export default function EditPost() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, fromChat } = useLocalSearchParams<{ id: string; fromChat?: string }>();
+  const chatEdit = fromChat === '1';
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionId = useAuthStore((state) => state.sessionId);
   const detail = useQuery({
@@ -23,7 +24,7 @@ export default function EditPost() {
   });
   const post = detail.data;
   if (post?.isMine && post.status === 'AVAILABLE') {
-    return <WritePost key={`${sessionId}:${post.id}`} originalPost={post} />;
+    return <WritePost key={`${sessionId}:${post.id}`} originalPost={post} chatEdit={chatEdit} />;
   }
 
   const back = () => {
@@ -35,7 +36,11 @@ export default function EditPost() {
   return (
     <View className="flex-1 bg-white">
       <Stack.Screen options={{ headerShown: false }} />
-      <TopNavigation type="screen" title="교환글 수정" onBack={back} />
+      <TopNavigation
+        type="screen"
+        title={chatEdit ? '제품 정보 수정' : '교환글 수정'}
+        onBack={back}
+      />
       <View className="flex-1 items-center justify-center gap-4 px-4">
         {detail.isLoading ? (
           <ActivityIndicator />

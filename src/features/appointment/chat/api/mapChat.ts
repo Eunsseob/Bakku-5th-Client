@@ -89,6 +89,7 @@ function toOfferedItem(item: OfferedItemResponse): ExchangeItem {
   if (item.type === 'NEW') {
     return {
       id: String(item.id),
+      hasOfferDetails: item.availability !== 'DELETED',
       name: item.name ?? '',
       condition: item.opened ? 'opened' : 'sealed',
       imageUrl: item.imageUrls?.[0],
@@ -96,6 +97,7 @@ function toOfferedItem(item: OfferedItemResponse): ExchangeItem {
   }
   return {
     id: String(item.id),
+    postId: item.post?.status === 'DELETED' ? undefined : item.post?.id,
     name: item.post?.title ?? '삭제된 교환글',
     imageUrl: item.post?.thumbnailUrl ?? undefined,
   };

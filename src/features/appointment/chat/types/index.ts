@@ -17,6 +17,8 @@ export type RequestDirection = 'received' | 'sent';
 
 export type ExchangeItem = {
   id: string;
+  postId?: number;
+  hasOfferDetails?: boolean;
   name: string;
   /** 서버의 POST(내 교환글) 아이템은 개봉 여부를 모른다 */
   condition?: ItemCondition;
@@ -110,6 +112,7 @@ export type ChatRoomDetail = {
   id: string;
   partner: { nickname: string; exchangeCount: number };
   post: {
+    postId?: number;
     /** 글 ID. 목업이거나 삭제된 글이면 없다 */
     id?: number;
     title: string;

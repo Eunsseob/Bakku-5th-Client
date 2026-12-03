@@ -214,3 +214,15 @@ export function reportChatRoom(
 export function blockMember(userId: number) {
   return apiData<unknown>({ method: 'POST', url: '/v1/members/me/blocks', data: { userId } });
 }
+
+/** 게시글별 받은 요청 채팅 목록 (최근 메시지 시각 내림차순) */
+export async function getPostChatRooms(postId: string, cursor?: string, signal?: AbortSignal) {
+  const data = await apiData<CursorPage<ChatRoomSummaryResponse>>({
+    method: 'GET',
+    url: `/v1/posts/${encodeURIComponent(postId)}/chat-rooms`,
+    params: { cursor, size: 20 },
+    signal,
+  });
+  if (!Array.isArray(data?.content)) throw new Error('받은 교환 요청 목록을 확인할 수 없어요.');
+  return data;
+}

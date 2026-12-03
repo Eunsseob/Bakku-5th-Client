@@ -36,9 +36,11 @@ import type { MapPoint } from '@/features/home/components/MapCanvas';
 
 export default function WritePost({
   originalPost: initialPost,
+  chatEdit = false,
   onDiscardDraft,
 }: {
   originalPost?: PostDetailResponse;
+  chatEdit?: boolean;
   onDiscardDraft?: () => void;
 }) {
   const [originalPost] = useState(initialPost);
@@ -94,13 +96,14 @@ export default function WritePost({
     photos.length > 0 &&
     postTitle.length >= 2 &&
     postTitle.length <= 40 &&
-    !!category &&
     conditions.length > 0 &&
-    (anyItem || !!wanted.trim()) &&
-    !!location.trim() &&
-    !!regionName &&
-    !!locationPoint &&
-    (memo.length === 0 || memo.length >= 2) &&
+    ((chatEdit && editing) ||
+      (!!category &&
+        (anyItem || !!wanted.trim()) &&
+        !!location.trim() &&
+        !!regionName &&
+        !!locationPoint &&
+        (memo.length === 0 || memo.length >= 2))) &&
     (editing || !onsite || (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440));
   const returnToDetail = (id: number) => {
     if (router.canGoBack()) router.back();
@@ -222,7 +225,20 @@ export default function WritePost({
           return;
         }
         try {
-          await updatePost(originalPost.id, fields);
+          await updatePost(
+            originalPost.id,
+            chatEdit
+              ? {
+                  ...fields,
+                  category:
+                    Object.values(postCategories).find((value) => value === latest.category) ??
+                    fields.category,
+                  tags: latest.tags ?? [],
+                  wantedItem: latest.wantedItem,
+                  place: latest.place,
+                }
+              : fields,
+          );
         } catch (error) {
           const current = await getPostDetail(postId).catch(() => null);
           if (
@@ -299,6 +315,9 @@ export default function WritePost({
       return (
         <ExchangeGoods
           editing={editing}
+          chatEdit={chatEdit}
+          submitting={isSubmitting}
+          submitToast={chatEdit ? toast : undefined}
           progress={{ current: totalSteps - 2, total: totalSteps }}
           tags={tags}
           onTagsPress={() =>
@@ -320,7 +339,7 @@ export default function WritePost({
           onDescriptionChange={setDescription}
           onQuit={requestQuit}
           onBack={() => (editing ? requestQuit() : setStep(onsite ? 2 : 1))}
-          onNext={() => setStep(4)}
+          onNext={chatEdit ? submit : () => setStep(4)}
         />
       );
     }
