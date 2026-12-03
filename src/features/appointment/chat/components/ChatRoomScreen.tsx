@@ -154,6 +154,7 @@ function openChatPost(postId: number) {
 }
 
 function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
+  const imageSource = useImageSource();
   const postId = post.postId;
   return (
     <Pressable

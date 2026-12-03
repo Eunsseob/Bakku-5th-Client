@@ -1,7 +1,4 @@
 import { semantic } from '@/design-tokens';
-import { postImageSource } from '@/features/home/api/postDetail';
-import { exchangeExpiryWarningMs } from '@/features/home/utils/exchangeExpiry';
-import { timeAgo } from '@/features/home/utils/timeAgo';
 import { ArrowsClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowsClockwise';
 import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThreeVertical';
 import { Pressable, Text, View } from 'react-native';
