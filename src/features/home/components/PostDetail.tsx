@@ -51,6 +51,7 @@ import MapPreviewButton from './MapPreviewButton';
 import PostGallery from './PostGallery';
 import PostPreviewText from './PostPreviewText';
 import ChatPostEditSheet from './ChatPostEditSheet';
+import PostDeleteConfirmModal from './PostDeleteConfirmModal';
 
 function DetailDivider() {
   return (
@@ -154,11 +155,13 @@ export default function PostDetail() {
   const [mapOpen, setMapOpen] = useState(false);
   const [postMenuOpen, setPostMenuOpen] = useState(false);
   const pendingChatPostEdit = useRef(false);
+  const pendingCompleteTitle = useRef<string | null>(null);
   const [exchangeSheetOpen, setExchangeSheetOpen] = useState(false);
   const pendingExchangeRoute = useRef<'/post/request' | '/post/select-offer' | null>(null);
   const [dismissedReport, setDismissedReport] = useState<string>();
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const deleteInProgress = useRef(false);
+  const [deletePhase, setDeletePhase] = useState<'closing' | 'confirming' | null>(null);
+  const deleteInProgress = useRef<'closing' | 'confirming' | 'deleting' | null>(null);
+  const deleteBusy = deletePhase !== null;
   const [now, setNow] = useState(Date.now);
   const showReportToast = !!detail.data && !!reportCompleted && reportCompleted !== dismissedReport;
   useEffect(() => {
@@ -230,101 +233,57 @@ export default function PostDetail() {
     if (!deleteInProgress.current) setPostMenuOpen(false);
   };
   const resetDelete = () => {
-    deleteInProgress.current = false;
-    setDeleteBusy(false);
+    deleteInProgress.current = null;
+    setDeletePhase(null);
+  };
+  const requestDelete = () => {
+    if (deleteInProgress.current || !response.isMine || response.status !== 'AVAILABLE') return;
+    const phase = Platform.OS === 'ios' ? 'closing' : 'confirming';
+    deleteInProgress.current = phase;
+    setDeletePhase(phase);
+    setPostMenuOpen(false);
+  };
+  const cancelDelete = () => {
+    if (deleteInProgress.current === 'confirming') resetDelete();
   };
   const confirmDelete = async () => {
-    if (deleteInProgress.current || !response.isMine || response.status !== 'AVAILABLE') return;
-    deleteInProgress.current = true;
-    setDeleteBusy(true);
+    if (deleteInProgress.current !== 'confirming') return;
+    deleteInProgress.current = 'deleting';
     const sameSession = () => useAuthStore.getState().sessionId === sessionId;
-    if (__DEV__) console.info('[post-delete] precheck request', { postId: id });
     try {
+      if (!sameSession()) return;
       const latest = await getPostDetail(id);
-      if (__DEV__)
-        console.info('[post-delete] precheck result', {
-          postId: id,
-          status: latest.status,
-          isMine: latest.isMine,
-          requestCount: latest.requestCount,
-        });
-      if (!sameSession()) {
-        resetDelete();
-        return;
-      }
+      if (!sameSession()) return;
       queryClient.setQueryData(detailKey, latest);
       if (!latest.isMine || latest.status !== 'AVAILABLE') {
         Alert.alert('교환글 삭제', postDeleteLockedMessage);
-        resetDelete();
         return;
       }
-      const description =
-        latest.requestCount > 0
-          ? `받은 요청이 ${latest.requestCount}개 있어요. 그래도 교환글을 삭제할까요?`
-          : '삭제한 교환글은 복구할 수 없어요.';
-      if (__DEV__) console.info('[post-delete] confirm opened', { postId: id });
-      Alert.alert(
-        '교환글을 삭제할까요?',
-        description,
-        [
-          {
-            text: '취소',
-            style: 'cancel',
-            onPress: () => {
-              if (__DEV__) console.info('[post-delete] canceled', { postId: id });
-              resetDelete();
-            },
+      await deletePost(id);
+      if (!sameSession()) return;
+      const listKey = [...homePostsKey, sessionId];
+      await queryClient.cancelQueries({ queryKey: listKey });
+      if (!sameSession()) return;
+      queryClient.setQueriesData<InfiniteData<HomePostsPage>>(
+        { queryKey: listKey },
+        (cached) =>
+          cached && {
+            ...cached,
+            pages: cached.pages.map((page) => ({
+              ...page,
+              content: page.content.filter((post) => post.id !== response.id),
+            })),
           },
-          {
-            text: '삭제하기',
-            style: 'destructive',
-            onPress: async () => {
-              try {
-                if (__DEV__)
-                  console.info('[post-delete] confirmed', {
-                    postId: id,
-                    sameSession: sameSession(),
-                  });
-                if (!sameSession()) return;
-                await deletePost(id);
-                if (!sameSession()) return;
-                const listKey = [...homePostsKey, sessionId];
-                await queryClient.cancelQueries({ queryKey: listKey });
-                queryClient.setQueriesData<InfiniteData<HomePostsPage>>(
-                  { queryKey: listKey },
-                  (cached) =>
-                    cached && {
-                      ...cached,
-                      pages: cached.pages.map((page) => ({
-                        ...page,
-                        content: page.content.filter((post) => post.id !== response.id),
-                      })),
-                    },
-                );
-                useExchangeStore.getState().removeOwnPost(response.id);
-                void queryClient.invalidateQueries({ queryKey: listKey });
-                setPostMenuOpen(false);
-                goBack();
-              } catch (error) {
-                if (sameSession()) {
-                  Alert.alert('교환글 삭제 실패', postDeleteError(error));
-                  void detail.refetch();
-                }
-              } finally {
-                resetDelete();
-              }
-            },
-          },
-        ],
-        { cancelable: false },
       );
+      useExchangeStore.getState().removeOwnPost(response.id);
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      goBack();
     } catch (error) {
-      if (__DEV__)
-        console.warn('[post-delete] precheck failed', {
-          postId: id,
-          message: postDeleteError(error),
-        });
-      if (sameSession()) Alert.alert('삭제 가능 여부 확인 실패', postDeleteError(error));
+      if (sameSession()) {
+        Alert.alert('교환글 삭제 실패', postDeleteError(error));
+        void detail.refetch();
+      }
+    } finally {
       resetDelete();
     }
   };
@@ -798,6 +757,16 @@ export default function PostDetail() {
         statusBarTranslucent
         navigationBarTranslucent
         onRequestClose={closePostMenu}
+        onDismiss={() => {
+          const title = pendingCompleteTitle.current;
+          if (title !== null) {
+            pendingCompleteTitle.current = null;
+            router.push({ pathname: '/me/complete-exchange', params: { postId: id, title } });
+          }
+          if (deleteInProgress.current !== 'closing') return;
+          deleteInProgress.current = 'confirming';
+          setDeletePhase('confirming');
+        }}
       >
         <View className="flex-1 justify-end">
           <Pressable
@@ -871,15 +840,18 @@ export default function PostDetail() {
                       disabled={disabled || deleteBusy}
                       onPress={() => {
                         if (action === 'delete') {
-                          void confirmDelete();
+                          requestDelete();
                           return;
                         }
                         setPostMenuOpen(false);
                         if (action === 'complete') {
-                          Alert.alert(
-                            '교환 완료로 바꾸기',
-                            '게시글에서 바로 교환을 완료하는 기능은 준비 중이에요.',
-                          );
+                          if (Platform.OS === 'ios') pendingCompleteTitle.current = post.title;
+                          else {
+                            router.push({
+                              pathname: '/me/complete-exchange',
+                              params: { postId: id, title: post.title },
+                            });
+                          }
                           return;
                         }
                         router.push({
@@ -965,6 +937,11 @@ export default function PostDetail() {
           </View>
         </View>
       </Modal>
+      <PostDeleteConfirmModal
+        visible={deletePhase === 'confirming'}
+        onConfirm={() => void confirmDelete()}
+        onCancel={cancelDelete}
+      />
       {showReportToast && (
         <View
           pointerEvents="none"

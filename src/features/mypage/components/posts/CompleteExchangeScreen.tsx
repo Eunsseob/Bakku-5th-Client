@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native
 
 import { getExchange, type ExchangeResponse } from '@/features/appointment/chat/api/exchangeApi';
 import { useImageSource } from '@/features/appointment/chat/hooks/useImageSource';
+import { useAuthStore } from '@/shared/api/useAuthStore';
 import {
   ActionArea,
   EmptyState,
@@ -69,7 +70,7 @@ function CandidateRow({
       accessibilityState={{ checked }}
       accessibilityLabel={`${candidate.itemName}, ${candidate.nickname}`}
       onPress={onPress}
-      className="flex-row items-center gap-4"
+      className="min-h-14 flex-row items-center gap-4"
     >
       <View className="flex-1 flex-row items-center gap-3">
         <Thumbnail
@@ -81,13 +82,15 @@ function CandidateRow({
         <View className="flex-1 gap-1">
           <Text
             numberOfLines={1}
-            className="font-sans text-label-lg font-semibold text-object-bold"
+            className="font-sans text-[16px] leading-[22px] tracking-[-0.16px] text-[#2E303D]"
+            style={{ includeFontPadding: false }}
           >
             {candidate.itemName}
           </Text>
           <Text
             numberOfLines={1}
-            className="font-sans text-label-md font-normal text-object-alternative"
+            className="font-sans text-[14px] leading-5 tracking-[-0.14px] text-[#00051E8D]"
+            style={{ includeFontPadding: false }}
           >
             {candidate.nickname}
           </Text>
@@ -104,10 +107,12 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
   const [toast, setToast] = useToastMessage();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const sessionId = useAuthStore((state) => state.sessionId);
+  const accessToken = useAuthStore((state) => state.accessToken);
   const validPost = Number.isSafeInteger(postId) && postId > 0;
 
   const query = useInfiniteQuery({
-    queryKey: mypageKeys.postRequests(postId),
+    queryKey: [...mypageKeys.postRequests(postId), sessionId],
     queryFn: ({ pageParam }) => getCandidates(postId, pageParam),
     initialPageParam: undefined as string | undefined,
     // 같은 커서가 다시 오면 끝없이 읽지 않게 멈춘다
@@ -115,7 +120,7 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
       page.hasNext && page.nextCursor && !cursors.includes(page.nextCursor)
         ? page.nextCursor
         : undefined,
-    enabled: validPost,
+    enabled: validPost && !!accessToken,
     staleTime: 0,
   });
 
@@ -130,11 +135,15 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
   const closeConfirm = () => setConfirming(false);
 
   let empty;
-  if (!validPost || query.isError) {
+  if (!validPost || !accessToken || query.isError) {
     empty = (
       <EmptyState
         title="교환 요청을 불러오지 못했어요."
-        action={validPost ? { label: '다시 시도', onPress: () => void query.refetch() } : undefined}
+        action={
+          validPost && accessToken
+            ? { label: '다시 시도', onPress: () => void query.refetch() }
+            : undefined
+        }
       />
     );
   } else if (query.isPending) {
@@ -144,7 +153,7 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
   }
 
   return (
-    <View className="flex-1 bg-surface-standard">
+    <View className="flex-1 bg-white">
       <TopNavigation type="screen" onBack={() => router.back()} />
       <FlatList
         data={candidates}
@@ -163,12 +172,18 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
           <View className="gap-3 pb-2">
             <Text
               accessibilityRole="header"
-              className="font-sans text-title-3 font-semibold text-object-bold"
+              className="font-sans text-[24px] leading-8 tracking-[-0.48px] text-[#2E303D]"
+              style={{ includeFontPadding: false }}
             >
               어떤 제품과 교환했나요?
             </Text>
-            <Text className="font-sans text-body-lg font-normal text-object-alternative">
-              {`[${title}]에 교환 요청한 제품이에요.`}
+            <Text
+              className="font-sans text-[16px] leading-[26px] text-[#00051E8D]"
+              style={{ includeFontPadding: false }}
+            >
+              {title
+                ? `[${title}]에 교환 요청한 제품이에요.`
+                : '이 게시글에 교환 요청한 제품이에요.'}
             </Text>
           </View>
         }

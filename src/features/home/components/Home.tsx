@@ -391,7 +391,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
         <BottomSheet
           visible={regionSheetVisible}
           onRequestClose={() => setRegionSheetVisible(false)}
-          animationType="slide"
+          backdropColor="#00000070"
           minimumBottomInset={regionSheetMinimumBottomInset}
           title="검색 위치 설정"
         >
