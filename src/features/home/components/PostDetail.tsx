@@ -781,12 +781,13 @@ export default function PostDetail() {
             }
             if (Platform.OS === 'ios') pendingChatPostEdit.current = true;
             closePostMenu();
-            if (Platform.OS !== 'ios') router.push({ pathname: '/post/edit/[id]', params: { id } });
+            if (Platform.OS !== 'ios')
+              router.push({ pathname: '/post/edit/[id]', params: { id, fromChat: '1' } });
           }}
           onDismiss={() => {
             if (!pendingChatPostEdit.current) return;
             pendingChatPostEdit.current = false;
-            router.push({ pathname: '/post/edit/[id]', params: { id } });
+            router.push({ pathname: '/post/edit/[id]', params: { id, fromChat: '1' } });
           }}
         />
       )}
