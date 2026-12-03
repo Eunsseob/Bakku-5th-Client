@@ -32,8 +32,11 @@ export default function HomePostMenu({
 }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [visiblePanel, setVisiblePanel] = useState<'menu' | 'closing' | 'confirm'>('menu');
+  const [visiblePanel, setVisiblePanel] = useState<'menu' | 'closing' | 'confirm' | 'complete'>(
+    'menu',
+  );
   const deleteInProgress = useRef<'confirming' | 'deleting' | null>(null);
+  const pendingCompleteTitle = useRef<string | null>(null);
   const id = String(postId);
   const detail = useQuery({
     queryKey: ['home-post-menu', sessionId, postId],
@@ -50,6 +53,12 @@ export default function HomePostMenu({
   };
   const close = () => {
     if (!deleteInProgress.current) onClose();
+  };
+  const openCompleteExchange = (title: string) => {
+    onClose();
+    if (sameSession()) {
+      router.push({ pathname: '/me/complete-exchange', params: { postId: id, title } });
+    }
   };
 
   const cancelDelete = () => {
@@ -113,6 +122,11 @@ export default function HomePostMenu({
         onRequestClose={close}
         onDismiss={() => {
           if (visiblePanel === 'closing') setVisiblePanel('confirm');
+          const title = pendingCompleteTitle.current;
+          if (title !== null) {
+            pendingCompleteTitle.current = null;
+            openCompleteExchange(title);
+          }
         }}
       >
         {detail.isError ? (
@@ -143,11 +157,10 @@ export default function HomePostMenu({
               trailing="chevronRight"
               disabled={busy || post.status === 'COMPLETED'}
               onPress={() => {
-                close();
-                Alert.alert(
-                  '교환 완료로 바꾸기',
-                  '게시글에서 바로 교환을 완료하는 기능은 준비 중이에요.',
-                );
+                if (Platform.OS === 'ios') {
+                  pendingCompleteTitle.current = post.title;
+                  setVisiblePanel('complete');
+                } else openCompleteExchange(post.title);
               }}
             />
             <ListItem

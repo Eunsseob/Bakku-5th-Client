@@ -155,6 +155,7 @@ export default function PostDetail() {
   const [mapOpen, setMapOpen] = useState(false);
   const [postMenuOpen, setPostMenuOpen] = useState(false);
   const pendingChatPostEdit = useRef(false);
+  const pendingCompleteTitle = useRef<string | null>(null);
   const [exchangeSheetOpen, setExchangeSheetOpen] = useState(false);
   const pendingExchangeRoute = useRef<'/post/request' | '/post/select-offer' | null>(null);
   const [dismissedReport, setDismissedReport] = useState<string>();
@@ -757,6 +758,11 @@ export default function PostDetail() {
         navigationBarTranslucent
         onRequestClose={closePostMenu}
         onDismiss={() => {
+          const title = pendingCompleteTitle.current;
+          if (title !== null) {
+            pendingCompleteTitle.current = null;
+            router.push({ pathname: '/me/complete-exchange', params: { postId: id, title } });
+          }
           if (deleteInProgress.current !== 'closing') return;
           deleteInProgress.current = 'confirming';
           setDeletePhase('confirming');
@@ -839,10 +845,13 @@ export default function PostDetail() {
                         }
                         setPostMenuOpen(false);
                         if (action === 'complete') {
-                          Alert.alert(
-                            '교환 완료로 바꾸기',
-                            '게시글에서 바로 교환을 완료하는 기능은 준비 중이에요.',
-                          );
+                          if (Platform.OS === 'ios') pendingCompleteTitle.current = post.title;
+                          else {
+                            router.push({
+                              pathname: '/me/complete-exchange',
+                              params: { postId: id, title: post.title },
+                            });
+                          }
                           return;
                         }
                         router.push({
