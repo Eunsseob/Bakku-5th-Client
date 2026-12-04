@@ -6,3 +6,5 @@ ios
 android
 package-lock.json
 tsconfig.json
+# Firebase 콘솔에서 받은 설정 파일은 받은 그대로 둔다 (다시 받아 덮어써도 포맷 검사가 깨지지 않게)
+google-services.json

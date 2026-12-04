@@ -3,12 +3,23 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { BakkuLogo } from './BakkuLogo';
+import { GradientBackground } from './GradientBackground';
+
 type LoginLayoutProps = {
   onKakao: () => void;
   onNaver: () => void;
   /** Apple 로그인을 쓸 수 없는 기기(Android 등)에서는 넘기지 않아 버튼을 숨긴다 */
   onApple?: () => void;
 };
+
+// 피그마 A-2 소셜 로그인(3576:74654) 배경: 위 27.956% 흰색 → 73.83% #F5F0FF
+const LOGIN_BACKGROUND = [
+  { offset: 0, color: '#FFFFFF' },
+  { offset: 0.27956, color: '#FFFFFF' },
+  { offset: 0.7383, color: '#F5F0FF' },
+  { offset: 1, color: '#F5F0FF' },
+];
 
 // 피그마 BDS 로그인 버튼(3281:65531)의 Apple 로고
 function AppleLogo() {
@@ -44,7 +55,7 @@ export default function LoginLayout({ onKakao, onNaver, onApple }: LoginLayoutPr
     ...(onApple
       ? [
           {
-            label: 'apple로 시작하기',
+            label: 'Apple로 시작하기',
             onPress: onApple,
             backgroundColor: '#000000',
             color: '#FFFFFF',
@@ -55,90 +66,78 @@ export default function LoginLayout({ onKakao, onNaver, onApple }: LoginLayoutPr
       : []),
   ];
   return (
-    <View
-      className="flex-1 bg-white"
-      style={{
-        paddingTop: insets.top,
-        paddingLeft: insets.left,
-        paddingRight: insets.right,
-      }}
-    >
-      <ScrollView
+    <View className="flex-1">
+      <GradientBackground id="loginBackground" stops={LOGIN_BACKGROUND} />
+      <View
         className="flex-1"
-        style={{ minHeight: 0 }}
-        contentContainerStyle={{
-          alignItems: 'center',
-          paddingTop: Math.max(24, 178 - insets.top),
-          paddingBottom: 32,
+        style={{
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         }}
-        showsVerticalScrollIndicator={false}
       >
-        <View
-          nativeID="logo"
-          accessibilityLabel="앱 로고 자리"
-          className="h-[114px] w-[114px] overflow-hidden rounded-[24px] bg-[#E5E7EB]"
-        />
-        <Text
-          className="mt-6 w-full text-center text-[32px] leading-[42px] tracking-[-0.64px] text-[#364153]"
-          style={{ fontFamily: 'Pretendard', includeFontPadding: false }}
+        <ScrollView
+          className="flex-1"
+          style={{ minHeight: 0 }}
+          contentContainerStyle={{
+            alignItems: 'center',
+            // 피그마: 로고 윗변 231px (상태 표시줄 44px 포함)
+            paddingTop: Math.max(24, 231 - Math.max(insets.top, 44)),
+            paddingBottom: 32,
+            paddingHorizontal: 20,
+          }}
+          showsVerticalScrollIndicator={false}
         >
-          바꾸
-        </Text>
-        <Text
-          className="w-full text-center text-[16px] leading-[26px] text-[#6A7282]"
-          style={{ fontFamily: 'Pretendard', includeFontPadding: false }}
-        >
-          뽑은 굿즈, 바로 교환해요
-        </Text>
-      </ScrollView>
-      <View style={styles.buttonArea}>
-        <View style={styles.buttons}>
-          {providers.map(({ label, onPress, backgroundColor, color, labelStyle, icon }) => (
-            <View key={label} style={{ backgroundColor }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                onPress={onPress}
-                style={styles.button}
-              >
-                <View
-                  accessible={false}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.icon}
+          <BakkuLogo width={172} variant="gradient" />
+          <Text
+            className="mt-[14px] text-center font-sans text-title-2 font-semibold text-black"
+            style={{ includeFontPadding: false }}
+          >
+            수집의 기쁨을 함께 나눠요
+          </Text>
+          <Text
+            className="mt-2 text-center font-sans text-label-md font-medium text-object-neutral"
+            style={{ includeFontPadding: false }}
+          >
+            {'가지고 있는 굿즈를 내가 원하는 굿즈로,\n바꾸에서 교환을 시작해볼까요?'}
+          </Text>
+        </ScrollView>
+        <View style={styles.buttonArea}>
+          <View style={styles.buttons}>
+            {providers.map(({ label, onPress, backgroundColor, color, labelStyle, icon }) => (
+              <View key={label} style={[styles.buttonFrame, { backgroundColor }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  onPress={onPress}
+                  style={styles.button}
                 >
-                  {icon}
-                </View>
-                <Text style={[styles.label, { color }, labelStyle]}>{label}</Text>
-              </Pressable>
-            </View>
-          ))}
+                  <View
+                    accessible={false}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    style={styles.icon}
+                  >
+                    {icon}
+                  </View>
+                  <Text style={[styles.label, { color }, labelStyle]}>{label}</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
         </View>
-      </View>
-      <View style={[styles.footer, { paddingBottom: insets.bottom }]}>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.8}
-          className="w-full text-center text-[12px] leading-[19px] tracking-[0.12px] text-[#6A7282]"
-          style={{ fontFamily: 'Pretendard', includeFontPadding: false }}
-        >
-          가입하면 이용약관 · 개인정보 처리방침에 동의하게 돼요
-        </Text>
+        <View style={[styles.footer, { marginBottom: insets.bottom }]} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  buttonArea: {
-    minHeight: 148,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  footer: { minHeight: 130, paddingTop: 12, paddingHorizontal: 16 },
+  buttonArea: { alignItems: 'center', paddingHorizontal: 20 },
+  // 피그마: 버튼 아래 130px (iPhone 홈 인디케이터 34px 포함)
+  footer: { height: 96 },
   buttons: { width: '100%', maxWidth: 335, gap: 8 },
+  buttonFrame: { borderRadius: 4, overflow: 'hidden' },
   button: {
     width: '100%',
     minHeight: 44,
@@ -161,6 +160,7 @@ const styles = StyleSheet.create({
   label: {
     flexShrink: 1,
     fontFamily: 'Pretendard',
+    fontWeight: '600',
     fontSize: 16,
     lineHeight: 22,
     letterSpacing: -0.16,

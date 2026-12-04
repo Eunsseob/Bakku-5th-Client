@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "936272631196",
+    "project_id": "bakku-462e0",
+    "storage_bucket": "bakku-462e0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:936272631196:android:5814de1090369e35a1e459",
+        "android_client_info": {
+          "package_name": "com.anonymous.Bakku"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC-iWV-luXmRwCq-DfisxZWtfmmvr81_XA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
