@@ -154,7 +154,45 @@ export function getMessages(
   });
 }
 
-// CH-4 보내기 · CH-5 읽음은 소켓(socket/chatSocket)으로 한다. 서버 가이드: STOMP 와 함께 쓰지 않는다
+// CH-4 보내기 · CH-5 읽음은 지금 소켓(socket/chatSocket)으로 한다. 서버 가이드: STOMP 와 함께 쓰지 않는다.
+// 아래 REST 함수는 Swagger 명세를 맞춰 둔 것으로, 소켓을 쓸 수 없는 경우에만 쓴다.
+
+/** CH-4 본문. clientMessageId 는 UUID v7, 같은 값으로 다시 보내면 기존 메시지를 돌려준다(멱등) */
+export type SendMessageRequest =
+  | { clientMessageId: string; type: 'TEXT'; text: string }
+  | { clientMessageId: string; type: 'IMAGE'; imageKeys: string[] }
+  | {
+      clientMessageId: string;
+      type: 'PLACE';
+      place: { name: string; address?: string; lat: number; lng: number };
+    };
+
+/** CH-5 결과 */
+export type ReadMessagesResponse = {
+  chatRoomId: number;
+  /** 저장된 읽음 위치 (요청값보다 클 수 있다) */
+  lastReadMessageId: number;
+  /** 갱신 후 안 읽은 수 */
+  unreadCount: number;
+};
+
+/** CH-4 메시지 보내기 (REST). 텍스트 1~1,000자 · 사진 1~5장. SYSTEM · CARD 는 보낼 수 없다 */
+export function sendMessage(chatRoomId: number, body: SendMessageRequest) {
+  return apiData<MessageResponse>({
+    method: 'POST',
+    url: `${roomUrl(chatRoomId)}/messages`,
+    data: body,
+  });
+}
+
+/** CH-5 읽음 처리 (REST). 저장된 값보다 작은 ID 는 무시된다 */
+export function markMessagesRead(chatRoomId: number, lastReadMessageId: number) {
+  return apiData<ReadMessagesResponse>({
+    method: 'POST',
+    url: `${roomUrl(chatRoomId)}/read`,
+    data: { lastReadMessageId },
+  });
+}
 
 /** CH-6 이 방 알림 끄기 · 켜기 */
 export function updateRoomNotification(chatRoomId: number, enabled: boolean) {
