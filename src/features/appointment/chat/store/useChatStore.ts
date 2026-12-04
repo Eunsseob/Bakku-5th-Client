@@ -72,10 +72,11 @@ export const useChatStore = create<ChatState>((set) => {
     };
   };
 
-  /** 아직 답하지 않은(asking) 교환 완료 확인 카드만 바꾼다 */
+  /** 내가 아직 답하지 않은 교환 완료 확인 카드만 바꾼다 (묻는 중 · 상대만 완료 · 상대가 합의 취소) */
   const answer = (room: ChatRoomDetail, messageId: string, state: ConfirmResult['state']) => {
     const card = room.messages.find((item) => item.id === messageId);
-    if (card?.type !== 'completion' || card.state !== 'asking') return null;
+    if (card?.type !== 'completion') return null;
+    if (!['asking', 'partnerCompleted', 'mutualCancelled'].includes(card.state)) return null;
     return room.messages.map((item) => (item.id === messageId ? { ...card, state } : item));
   };
 
@@ -139,7 +140,8 @@ export const useChatStore = create<ChatState>((set) => {
         if (!messages) return room;
         return {
           ...room,
-          post: { ...room.post, status: state === 'completed' ? 'completed' : 'available' },
+          // 엇갈림(disputed)은 운영 확인 전까지 교환 완료로 둔다 (F2-1-2 배지 '교환 완료')
+          post: { ...room.post, status: state === 'cancelled' ? 'available' : 'completed' },
           appointment: null,
           messages,
         };

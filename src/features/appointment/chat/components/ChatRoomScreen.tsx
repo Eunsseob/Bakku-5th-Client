@@ -29,6 +29,7 @@ import {
   CompleteConfirmSheet,
   type ConfirmationRequest,
   type ConfirmResult,
+  MutualCancelModal,
   type NotMetReason,
   NotMetReasonSheet,
   useConfirmExchange,
@@ -50,6 +51,7 @@ import { ExchangeStatusBadge } from './StatusBadges';
 
 // E-2 ~ E-5: 1:1 채팅방, E-2-4 채팅방 옵션, E-3 + 메뉴, E-5 약속 제안 카드 · 수락 모달 · 약속 확정(예약중)
 // F-1 (1차): 교환 완료 확인 카드, 교환 확정 시트, 성공 · 취소 카드, 토스트
+// F-1 교환실패사유: 합의 취소 확인 모달 · F-2 교환완료상태 엇갈림: 상대만 완료한 카드에서 [교환하지 못했어요]
 
 /** + 메뉴 시트가 사라지는 시간 */
 const SHEET_CLOSE_MS = 350;
@@ -234,6 +236,8 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
   const [completingId, setCompletingId] = useState<string | null>(null);
   /** 교환하지 못한 이유 시트(F-1-3)를 띄운 교환 완료 확인 카드 */
   const [failingId, setFailingId] = useState<string | null>(null);
+  /** 합의 취소 확인 모달(F1-1)을 띄운 교환 완료 확인 카드 */
+  const [mutualCancelId, setMutualCancelId] = useState<string | null>(null);
   /** 나가기를 두 번 눌러도 한 번만 요청한다 */
   const leaving = useRef(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -335,9 +339,9 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
     if (!byPartner) return;
     setToast({
       title:
-        state === 'completed'
-          ? "상대가 먼저 '무사히 교환했어요'로 답해 완료됐어요"
-          : "상대가 먼저 '교환하지 못했어요'로 답해 취소됐어요",
+        state === 'cancelled'
+          ? "상대가 먼저 '교환하지 못했어요'로 답해 취소됐어요"
+          : "상대가 먼저 '교환했어요'로 답해 완료됐어요",
     });
   };
 
@@ -345,12 +349,14 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
   const answerCompletion = (messageId: string, body: ConfirmationRequest) => {
     const card = room.messages.find((item) => item.id === messageId);
     if (card?.type !== 'completion') return;
-    const state = body.answer === 'DONE' ? 'completed' : 'cancelled';
     if (card.appointmentId === undefined) {
-      applyResult(messageId, {
-        state,
-        byPartner: state === 'completed' && !!room.partnerCompleted,
-      });
+      // 상대가 이미 완료했으면: 교환했어요 → 토스트, 교환하지 못했어요 → F-2 엇갈림(운영 확인)
+      const partnerDone = card.state === 'partnerCompleted' || !!room.partnerCompleted;
+      if (body.answer === 'DONE') {
+        applyResult(messageId, { state: 'completed', byPartner: partnerDone });
+      } else {
+        applyResult(messageId, { state: partnerDone ? 'disputed' : 'cancelled', byPartner: false });
+      }
       return;
     }
     confirmExchange.mutate(
@@ -368,16 +374,37 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
     if (messageId) answerCompletion(messageId, { answer: 'DONE' });
   };
 
-  /** F-1-3 [취소사유 보내기]: 이유와 함께 NOT_MET 으로 답한다 (F-3 약속이 취소됐어요) */
+  /**
+   * F-1-3 [취소사유 보내기]: 이유와 함께 NOT_MET 으로 답한다 (F-3 약속이 취소됐어요 · F2-1-2 취소사유를 남겼어요).
+   * '서로 합의하고 취소했어요'는 F1-1 확인 모달을 거친다
+   */
   const sendNotMetReason = (reason: NotMetReason, detail?: string) => {
     const messageId = failingId;
     setFailingId(null);
     if (!messageId) return;
+    const card = room.messages.find((item) => item.id === messageId);
+    // 상대가 먼저 합의 취소한 카드(F1-2)에서 남기는 이유는 다시 묻지 않는다
+    if (
+      reason === 'MUTUAL_CANCEL' &&
+      card?.type === 'completion' &&
+      card.state !== 'mutualCancelled'
+    ) {
+      setMutualCancelId(messageId);
+      return;
+    }
     answerCompletion(messageId, {
       answer: 'NOT_MET',
       notMetReason: reason,
       notMetDetail: detail,
     });
+  };
+
+  /** F1-1 [확인]: 합의 취소로 답한다. 상대 채팅방에는 취소사유를 남겨 달라는 카드가 간다 */
+  const confirmMutualCancel = () => {
+    const messageId = mutualCancelId;
+    setMutualCancelId(null);
+    if (messageId)
+      answerCompletion(messageId, { answer: 'NOT_MET', notMetReason: 'MUTUAL_CANCEL' });
   };
 
   const selectRoomMenu = async (key: string) => {
@@ -634,6 +661,12 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
         visible={failingId !== null}
         onCancel={() => setFailingId(null)}
         onSubmit={sendNotMetReason}
+      />
+      {/* F1-1: 합의 취소 확인 모달 */}
+      <MutualCancelModal
+        visible={mutualCancelId !== null}
+        onCancel={() => setMutualCancelId(null)}
+        onConfirm={confirmMutualCancel}
       />
     </View>
   );

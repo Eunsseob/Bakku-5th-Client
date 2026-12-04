@@ -12,20 +12,26 @@ import { Button, Divider, Icon, type IconComponent } from '@/shared/components';
 
 import type { CompletionState } from '../types';
 
-// F. 교환 완료 카드 (채팅방 메시지). Figma BDS '📝 화면 작업 > ✅F. 교환 완료' 값 그대로
-// 흰 바탕 · stroke-subtler 테두리 r12, 안쪽 14·12, 사이 10
-// 제목 body/md Medium → 8 → [BDS Divider → 12 → 내용 label/md (줄 사이 8)] → 안내 · 버튼(224, 사이 8)
-// F-1 묻는 카드 / F-2 성공 / F-3 실패. '합의하에 취소했어요' 는 2차로 옮겨져 뺐다.
-// 와이어 회색(foreground/normal #364153 · neutral #4a5565 · gray/400 #99a1af)은 가장 가까운 BDS 회색(wire.tsx 표)을 쓴다.
+// F. 교환 완료 카드 (채팅방 메시지). Figma BDS '💻 F. 교환 완료' · '💻F-1. 교환실패사유' · '💻 F-2. 교환완료상태 엇갈림'
+// BDS Chatbubble/reserveationcard: 흰 바탕 · stroke-subtler 테두리 r12, 안쪽 14·12, 사이 10
+// 제목 body/md Medium object-boldest → 8 → [Divider → 12 → 내용 label/md object-bold (줄 사이 8)] → 안내 · 버튼(sm, 사이 8)
 
 // primitive.gray 는 JS 에서 단계를 펼쳐 만들어 숫자 키 타입이 빠져 있다
 const GRAY = primitive.gray as unknown as Record<number, string>;
 
 const TITLE: Record<CompletionState, string> = {
+  // F-1 교환 확정 메시지
   asking: '교환을 완료했나요?',
+  // F-2 교환 확정 메시지-성공 · F2-1 · F2-1-2
   completed: '교환에 성공했어요!',
+  partnerCompleted: '교환에 성공했어요!',
+  disputed: '교환에 성공했어요!',
   // F-3 교환 확정 메시지-실패
   cancelled: '약속이 취소됐어요',
+  // F1-2 합의 취소-취소사유 남기기
+  mutualCancelled: '합의하에 교환을 취소했어요',
+  // F1-3 합의 취소-작성 기간 지남
+  reasonExpired: '취소 사유 작성 기간이 지났어요',
 };
 
 /** 아이콘 16 + label/md Regular */
@@ -41,27 +47,35 @@ function DetailRow({ icon, children }: { icon: IconComponent; children: ReactNod
 }
 
 function DetailText({ children }: { children: string }) {
-  return <Text className="font-sans text-label-md font-normal text-gray-600">{children}</Text>;
+  return <Text className="font-sans text-label-md font-normal text-object-bold">{children}</Text>;
 }
 
 type CompletionCardProps = {
   appointment: Appointment;
   state: CompletionState;
-  /** [무사히 교환했어요] → F-1-2 바텀시트 */
+  /** 합의 취소 뒤 취소사유를 남길 수 있는 기간(일). 서버가 아직 주지 않아 모르면 'N' 으로 둔다 */
+  reasonDeadlineDays?: number;
+  /** [교환했어요] → F-1-2 바텀시트 */
   onComplete: () => void;
-  /** [교환하지 못했어요] → F-3 */
+  /** [교환하지 못했어요] · [취소사유 남기기] → F-1-3 취소사유 바텀시트 */
   onFail: () => void;
 };
 
-export function CompletionCard({ appointment, state, onComplete, onFail }: CompletionCardProps) {
-  const asking = state === 'asking';
+export function CompletionCard({
+  appointment,
+  state,
+  reasonDeadlineDays,
+  onComplete,
+  onFail,
+}: CompletionCardProps) {
+  const succeeded = state === 'completed' || state === 'partnerCompleted';
 
   return (
     <View className="w-[250px] gap-2.5 rounded-12 border border-stroke-subtler bg-surface-standard px-3 py-3.5">
       <View className="gap-2">
         <Text
           accessibilityRole="header"
-          className="font-sans text-body-md font-medium text-gray-700"
+          className="font-sans text-body-md font-medium text-object-boldest"
         >
           {TITLE[state]}
         </Text>
@@ -86,26 +100,46 @@ export function CompletionCard({ appointment, state, onComplete, onFail }: Compl
         </View>
       </View>
 
-      {state === 'completed' ? (
+      {succeeded ? (
         <Text className="font-sans text-label-md font-semibold text-accent-bold">
           소중한 굿즈와 행복한 시간 보내세요!
         </Text>
       ) : null}
 
-      {asking ? (
-        <>
-          <Text className="font-sans text-label-md font-normal text-object-assistive">
-            약속 30분 전에 알림을 보내드려요
-          </Text>
-          <View className="gap-2">
-            <Button hierarchy="secondary" size="sm" onPress={onFail} className="self-stretch">
-              교환하지 못했어요
-            </Button>
-            <Button hierarchy="primary" size="sm" onPress={onComplete} className="self-stretch">
-              무사히 교환했어요
-            </Button>
-          </View>
-        </>
+      {state === 'disputed' ? (
+        <Text className="font-sans text-label-md font-semibold text-object-normal">
+          {'취소사유를 남겼어요.\n빠른 시일 내 처리를 도와드릴게요.'}
+        </Text>
+      ) : null}
+
+      {state === 'mutualCancelled' ? (
+        <Text className="font-sans text-label-md font-normal text-object-assistive">
+          {`취소 사유는 ${reasonDeadlineDays ?? 'N'}일 이내에 작성해야해요`}
+        </Text>
+      ) : null}
+
+      {state === 'asking' ? (
+        <View className="gap-2">
+          <Button hierarchy="secondary" size="sm" onPress={onFail} className="self-stretch">
+            교환하지 못했어요
+          </Button>
+          <Button hierarchy="primary" size="sm" onPress={onComplete} className="self-stretch">
+            교환했어요
+          </Button>
+        </View>
+      ) : null}
+
+      {/* F2-1: 상대가 먼저 완료했어도 나는 교환하지 못했다고 답할 수 있다 */}
+      {state === 'partnerCompleted' ? (
+        <Button hierarchy="secondary" size="sm" onPress={onFail} className="self-stretch">
+          교환하지 못했어요
+        </Button>
+      ) : null}
+
+      {state === 'mutualCancelled' ? (
+        <Button hierarchy="secondary" size="sm" onPress={onFail} className="self-stretch">
+          취소사유 남기기
+        </Button>
       ) : null}
     </View>
   );

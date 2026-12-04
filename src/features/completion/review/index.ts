@@ -9,5 +9,6 @@ export {
 export { CompleteConfirmSheet } from './components/CompleteConfirmSheet';
 export { CompletionCard } from './components/CompletionCard';
 export { NotMetReasonSheet } from './components/NotMetReasonSheet';
-export { useConfirmExchange } from './hooks/useConfirmExchange';
+export { MutualCancelModal } from './components/MutualCancelModal';
+export { completionStateOf, useConfirmExchange } from './hooks/useConfirmExchange';
 export type { CompletionState, ConfirmResult } from './types';

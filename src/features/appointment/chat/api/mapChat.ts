@@ -1,9 +1,8 @@
-import type {
-  AppointmentResponse,
-  AppointmentStatus,
-  ConfirmationResponse,
+import {
+  type AppointmentResponse,
+  type AppointmentStatus,
+  completionStateOf,
 } from '@/features/completion/review';
-import type { CompletionState } from '@/features/completion/review/types';
 
 import type { OutboxItem } from '../store/useOutboxStore';
 import type {
@@ -134,12 +133,6 @@ function toProposalState(status: AppointmentStatus): ProposalState {
   if (status === 'CANCELED') return 'canceled';
   // WITHDRAWN · EXPIRED · AUTO_REJECTED (다른 제안이 수락돼 자동으로 취소된 제안)
   return 'withdrawn';
-}
-
-function toCompletionState(confirmation: ConfirmationResponse | null): CompletionState {
-  if (confirmation?.result === 'COMPLETED') return 'completed';
-  if (confirmation?.result === 'NOT_MET') return 'cancelled';
-  return 'asking';
 }
 
 /** 메시지 중 A-2 로 다시 읽어야 하는 약속 ID */
@@ -314,7 +307,7 @@ export function toChatRoomDetail({
               sender: 'other',
               type: 'completion',
               appointment: toAppointment(appointment, requestItems),
-              state: toCompletionState(appointment.confirmation),
+              state: completionStateOf(appointment.confirmation),
               appointmentId: targetId,
             },
           ];

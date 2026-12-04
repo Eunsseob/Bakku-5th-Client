@@ -106,6 +106,8 @@ export type ChatMessage =
       state: CompletionState;
       /** 서버 약속 ID (CARD EXCHANGE_CONFIRMATION 의 targetId). 목업 방은 없다 */
       appointmentId?: number;
+      /** F1-2 합의 취소 뒤 취소사유를 남길 수 있는 기간(일). 서버가 아직 주지 않는다 */
+      reasonDeadlineDays?: number;
     });
 
 export type ChatRoomDetail = {

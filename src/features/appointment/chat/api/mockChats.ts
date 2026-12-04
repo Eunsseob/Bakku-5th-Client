@@ -1,3 +1,5 @@
+import type { CompletionState } from '@/features/completion/review/types';
+
 import type {
   Appointment,
   ChatMessage,
@@ -80,6 +82,39 @@ export const MOCK_CHAT_ROOMS: ChatRoomSummary[] = [
     direction: 'received',
   },
   {
+    // F2-1: 상대가 먼저 교환했어요로 답해 완료됨. 나는 [교환하지 못했어요]를 누를 수 있다
+    id: '10',
+    nickname: '치이카와덕후',
+    lastMessage: '교환에 성공했어요!',
+    lastMessageAt: minutesAgo(100),
+    unreadCount: 1,
+    muted: false,
+    status: 'completed',
+    direction: 'sent',
+  },
+  {
+    // F1-2: 상대가 '서로 합의하고 취소했어요'로 답함. 나도 취소사유를 남긴다
+    id: '11',
+    nickname: '먼작귀',
+    lastMessage: '합의하에 교환을 취소했어요',
+    lastMessageAt: minutesAgo(110),
+    unreadCount: 1,
+    muted: false,
+    status: 'available',
+    direction: 'received',
+  },
+  {
+    // F1-3: 합의 취소 뒤 취소사유 작성 기간이 지남
+    id: '12',
+    nickname: '랏코',
+    lastMessage: '취소 사유 작성 기간이 지났어요',
+    lastMessageAt: minutesAgo(120),
+    unreadCount: 0,
+    muted: false,
+    status: 'available',
+    direction: 'sent',
+  },
+  {
     id: '5',
     nickname: '키링부자',
     lastMessage: '사진',
@@ -155,6 +190,16 @@ const YESTERDAY_3PM: Appointment = {
 /** 약속을 잡고 약속 시각이 지나 교환 완료를 묻는 방 */
 const COMPLETION_ROOMS = ['8', '9'];
 
+/** 교환 확인 결과가 난 뒤의 카드 (F-2 엇갈림 · F-1 합의 취소) */
+const RESOLVED_COMPLETION: Record<string, CompletionState> = {
+  '10': 'partnerCompleted',
+  '11': 'mutualCancelled',
+  '12': 'reasonExpired',
+};
+
+/** 목업 전용. 합의 취소 뒤 취소사유 작성 기간은 서버 · 기획에 아직 정해지지 않았다(Figma 'N일') */
+const MOCK_REASON_DEADLINE_DAYS = 3;
+
 function buildMessages(room: ChatRoomSummary): ChatMessage[] {
   const start = new Date(new Date(room.lastMessageAt).getTime() - 20 * 60 * 1000).toISOString();
   const request: ChatMessage = {
@@ -214,6 +259,31 @@ function buildMessages(room: ChatRoomSummary): ChatMessage[] {
         sentAt: room.lastMessageAt,
         state: 'asking',
         appointment: YESTERDAY_3PM,
+      },
+    ];
+  }
+  const resolved = RESOLVED_COMPLETION[room.id];
+  if (resolved) {
+    const before = daysAgo(2, 10, 0);
+    return [
+      { ...request, sentAt: before },
+      { ...intro, sentAt: before },
+      {
+        id: `${room.id}-m3`,
+        type: 'proposal',
+        sender: request.sender,
+        sentAt: before,
+        state: 'accepted',
+        appointment: YESTERDAY_3PM,
+      },
+      {
+        id: `${room.id}-m4`,
+        type: 'completion',
+        sender: 'other',
+        sentAt: room.lastMessageAt,
+        state: resolved,
+        appointment: YESTERDAY_3PM,
+        reasonDeadlineDays: resolved === 'mutualCancelled' ? MOCK_REASON_DEADLINE_DAYS : undefined,
       },
     ];
   }

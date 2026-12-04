@@ -1,10 +1,12 @@
 import type { ChatRoomSummaryResponse, CursorPage } from '@/features/appointment/chat/api/chatApi';
+import type { OfferedItemResponse } from '@/features/appointment/chat/api/exchangeApi';
 import { apiData } from '@/shared/api/client';
 
 // Swagger user: MB-2 내 정보 · MB-3 닉네임 수정 · MB-5 탈퇴 전 안내 · MB-6 회원 탈퇴 · MB-7 마케팅 수신
 //               MB-8 노쇼 기록 · BL-2 차단 목록 · BL-3 차단 해제
 // Swagger post: PO-13 내 게시글 목록 · 탭별 개수
 // Swagger chat: 게시글별 받은 요청 채팅 목록
+// Swagger exchange: G-02-3 교환 완료로 바꾸기 · 후보 조회
 // Swagger notification: NT-5 알림 설정 조회 · NT-6 알림 설정 변경
 
 /** 매너 지표 구간. 서버가 점수로 정해서 준다 */
@@ -182,6 +184,32 @@ export function getPostChatRooms(postId: number, cursor?: string, size = 20) {
     method: 'GET',
     url: `/v1/posts/${postId}/chat-rooms`,
     params: { cursor, size },
+  });
+}
+
+/** G-02-3 교환 완료로 바꾸기 후보. 이 글에 요청한 교환 중 요청자가 채팅방에 남아 있는 것 */
+export type ManualCompletionCandidateResponse = {
+  exchangeId: number;
+  requesterId: number;
+  requesterNickname: string;
+  /** 요청 당시 첨부한 제품 */
+  offeredItems: OfferedItemResponse[];
+};
+
+/** G-02-3 교환 완료로 바꾸기 후보 조회. 없으면 빈 배열 */
+export function getManualCompletionCandidates(postId: number) {
+  return apiData<ManualCompletionCandidateResponse[]>({
+    method: 'GET',
+    url: `/v1/exchanges/posts/${postId}/manual-completion-candidates`,
+  });
+}
+
+/** G-02-3 약속 없이 교환한 글을 고른 교환과 완료 처리. 같은 글의 진행 중인 약속 제안은 서버가 취소한다 */
+export function completeExchangeManually(postId: number, exchangeId: number) {
+  return apiData<{ exchangeId: number }>({
+    method: 'POST',
+    url: `/v1/exchanges/posts/${postId}/manual-completion`,
+    data: { exchangeId },
   });
 }
 
