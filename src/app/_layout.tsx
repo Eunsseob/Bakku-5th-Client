@@ -2,7 +2,7 @@ import '../global.css';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 import { type FontFamilyDefinition, useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 
@@ -32,11 +32,13 @@ export default function RootLayout() {
   // 로그인하면 FCM 토큰 등록, 알림을 누르면 채팅방으로 이동
   usePushNotifications(loaded || !!error);
 
+  // 첫 화면(A-1 스플래시, '/')은 공 이미지가 뜬 뒤 SplashIntro 가 직접 내린다. 다른 화면으로 바로 열리면 여기서 내린다.
+  const pathname = usePathname();
   useEffect(() => {
-    if (loaded || error) {
+    if ((loaded || error) && pathname !== '/') {
       SplashScreen.hideAsync();
     }
-  }, [loaded, error]);
+  }, [loaded, error, pathname]);
 
   if (!loaded && !error) {
     return null;

@@ -20,7 +20,11 @@ export function GradientBackground({ stops, id }: GradientBackgroundProps) {
     <View
       pointerEvents="none"
       // Svg 가 아래 끝까지 못 그리는 기기가 있어서, 남는 곳은 마지막 색으로 채운다
-      style={[StyleSheet.absoluteFill, { backgroundColor: stops[stops.length - 1]?.color }]}
+      // (크기를 재기 전 첫 프레임에는 칠하지 않아 화면 전체가 마지막 색으로 번쩍이지 않게 한다)
+      style={[
+        StyleSheet.absoluteFill,
+        size ? { backgroundColor: stops[stops.length - 1]?.color } : null,
+      ]}
       onLayout={({ nativeEvent }) => setSize(nativeEvent.layout)}
     >
       {size ? (

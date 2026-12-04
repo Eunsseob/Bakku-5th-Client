@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
@@ -23,8 +24,8 @@ const SPLASH_BACKGROUND = [
   { offset: 1, color: '#D97EFF' },
 ];
 
-// 네이티브 스플래시(app.json expo-splash-screen)와 같은 공 이미지 · 크기. 바꾸면 둘 다 바꿀 것
-const SPLASH_BALL = require('@/assets/images/splash-icon.png');
+// 네이티브 스플래시(app.json expo-splash-screen, splash-icon.png)와 같은 공을 작게 줄인 이미지 (빨리 뜨게)
+const SPLASH_BALL = require('@/assets/images/splash-ball.png');
 // Android 네이티브 스플래시(imageWidth 120)에서 공 지름이 약 110dp 로 보여서 같은 크기로 맞춘다
 const SPLASH_BALL_SIZE = 113;
 
@@ -41,8 +42,10 @@ const LETTER_STAGGER = 110;
 const FIRST_LETTER_DELAY = BALL_HOLD + BALL_SQUASH + 160;
 const BOUNCE_DURATION = 1290;
 const HOLD_AFTER_BOUNCE = 450;
-/** 글자가 다 튀고 잠깐 멈춘 뒤 다음 화면으로 넘어갈 때까지 */
-export const SPLASH_INTRO_DURATION =
+/** 동작 줄이기를 켠 기기: 로고만 잠깐 보여 준다 */
+const REDUCED_MOTION_DURATION = 800;
+/** 공 이미지가 뜬 뒤부터, 글자가 다 튀고 잠깐 멈춰 다음 화면으로 넘어갈 때까지 */
+const SPLASH_INTRO_DURATION =
   FIRST_LETTER_DELAY +
   LETTER_STAGGER * (LOGO_LETTERS.length - 1) +
   BOUNCE_DURATION +
@@ -55,13 +58,13 @@ const rise = Easing.out(Easing.quad);
  * 글자 하나: 위에서 늘어난 채로 떨어져 바닥에 찌그러지고(squash),
  * 늘어나며(stretch) 한 번 더 통 튄 뒤 작게 한 번 더 튀고 멈춘다.
  */
-function BouncingLetter({ letter, index, dropFrom, animate }: BouncingLetterProps) {
+function BouncingLetter({ letter, index, dropFrom, animate, started }: BouncingLetterProps) {
   const y = useSharedValue(animate ? -dropFrom : 0);
   const stretch = useSharedValue(animate ? 1.2 : 1);
   const opacity = useSharedValue(animate ? 0 : 1);
 
   useEffect(() => {
-    if (!animate) return;
+    if (!animate || !started) return;
     const delay = FIRST_LETTER_DELAY + index * LETTER_STAGGER;
     opacity.value = withDelay(delay, withTiming(1, { duration: 120 }));
     y.value = withDelay(
@@ -88,7 +91,7 @@ function BouncingLetter({ letter, index, dropFrom, animate }: BouncingLetterProp
         withSpring(1, { damping: 9, stiffness: 220 }),
       ),
     );
-  }, [animate, index, opacity, stretch, y]);
+  }, [animate, started, index, opacity, stretch, y]);
 
   const style = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -118,21 +121,37 @@ type BouncingLetterProps = {
   index: number;
   dropFrom: number;
   animate: boolean;
+  /** 공 이미지가 뜬 뒤에 시간을 재기 시작한다 */
+  started: boolean;
 };
 
 /** A-1 스플래시: 피그마 보라 그라데이션 위에서 Bakku 글자가 하나씩 떨어져 통통 튄다 */
-export default function SplashIntro() {
+export default function SplashIntro({ onFinish }: { onFinish: () => void }) {
   const { height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const animate = !reduceMotion;
   const logoTop = (height * LOGO_TOP) / FRAME_HEIGHT;
+
+  // 공 이미지가 늦게 뜨면 머무는 시간이 줄어 앞이 잘려 보이므로, 이미지가 뜬 뒤에 시작한다 (안 뜨면 0.6초 뒤)
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    const fallback = setTimeout(() => setStarted(true), 600);
+    return () => clearTimeout(fallback);
+  }, []);
+  useEffect(() => {
+    if (!started) return;
+    // 공이 화면에 뜬 뒤에 네이티브 스플래시를 내려서, 심볼이 끊기지 않고 이어지게 한다
+    SplashScreen.hide();
+    const timer = setTimeout(onFinish, animate ? SPLASH_INTRO_DURATION : REDUCED_MOTION_DURATION);
+    return () => clearTimeout(timer);
+  }, [animate, onFinish, started]);
 
   // 네이티브 스플래시의 공이 잠깐 머물다가 찌그러졌다 튀어 오르며 사라지고, 그 자리에 글자가 떨어진다
   const ball = useSharedValue(animate ? 1 : 0);
   const ballY = useSharedValue(0);
   const ballSquash = useSharedValue(1);
   useEffect(() => {
-    if (!animate) return;
+    if (!animate || !started) return;
     ballSquash.value = withDelay(
       BALL_HOLD,
       withSequence(
@@ -149,7 +168,7 @@ export default function SplashIntro() {
       BALL_HOLD + BALL_SQUASH + 60,
       withTiming(0, { duration: BALL_HOP - 40, easing: Easing.in(Easing.quad) }),
     );
-  }, [animate, ball, ballSquash, ballY]);
+  }, [animate, started, ball, ballSquash, ballY]);
   const ballStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, ball.value * 1.5),
     transform: [
@@ -166,7 +185,12 @@ export default function SplashIntro() {
       <GradientBackground id="splashBackground" stops={SPLASH_BACKGROUND} />
       <View pointerEvents="none" style={styles.ball}>
         <Animated.View style={[{ transformOrigin: 'bottom' }, ballStyle]}>
-          <Image source={SPLASH_BALL} style={styles.ballImage} contentFit="contain" />
+          <Image
+            source={SPLASH_BALL}
+            style={styles.ballImage}
+            contentFit="contain"
+            onDisplay={() => setStarted(true)}
+          />
         </Animated.View>
       </View>
       <View style={[styles.logo, { top: logoTop }]}>
@@ -177,6 +201,7 @@ export default function SplashIntro() {
             index={index}
             dropFrom={logoTop + LOGO_HEIGHT}
             animate={animate}
+            started={started}
           />
         ))}
       </View>

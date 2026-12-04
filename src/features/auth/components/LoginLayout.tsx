@@ -11,8 +11,6 @@ type LoginLayoutProps = {
   onNaver: () => void;
   /** Apple 로그인을 쓸 수 없는 기기(Android 등)에서는 넘기지 않아 버튼을 숨긴다 */
   onApple?: () => void;
-  /** 개발 빌드에서만: 에뮬레이터는 소셜 로그인이 안 돼서 홈으로 바로 간다 */
-  onDevSkip?: () => void;
 };
 
 // 피그마 A-2 소셜 로그인(3576:74654) 배경: 위 27.956% 흰색 → 73.83% #F5F0FF
@@ -35,7 +33,7 @@ function AppleLogo() {
   );
 }
 
-export default function LoginLayout({ onKakao, onNaver, onApple, onDevSkip }: LoginLayoutProps) {
+export default function LoginLayout({ onKakao, onNaver, onApple }: LoginLayoutProps) {
   const insets = useSafeAreaInsets();
   const providers = [
     {
@@ -128,15 +126,7 @@ export default function LoginLayout({ onKakao, onNaver, onApple, onDevSkip }: Lo
             ))}
           </View>
         </View>
-        <View style={[styles.footer, { marginBottom: insets.bottom }]}>
-          {onDevSkip ? (
-            <Pressable accessibilityRole="button" onPress={onDevSkip} hitSlop={8}>
-              <Text className="font-sans text-label-md text-object-neutral underline">
-                개발용 · 홈으로 바로 가기
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <View style={[styles.footer, { marginBottom: insets.bottom }]} />
       </View>
     </View>
   );
@@ -145,7 +135,7 @@ export default function LoginLayout({ onKakao, onNaver, onApple, onDevSkip }: Lo
 const styles = StyleSheet.create({
   buttonArea: { alignItems: 'center', paddingHorizontal: 20 },
   // 피그마: 버튼 아래 130px (iPhone 홈 인디케이터 34px 포함)
-  footer: { height: 96, alignItems: 'center', justifyContent: 'center' },
+  footer: { height: 96 },
   buttons: { width: '100%', maxWidth: 335, gap: 8 },
   buttonFrame: { borderRadius: 4, overflow: 'hidden' },
   button: {
