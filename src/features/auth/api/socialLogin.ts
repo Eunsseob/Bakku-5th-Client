@@ -1,7 +1,8 @@
 import axios, { isAxiosError } from 'axios';
-import { uuid } from 'expo';
 
 import { apiClient, apiData } from '@/shared/api/client';
+
+import { getDeviceId } from '../utils/deviceId';
 
 async function logNaverTokenVerification(accessToken: string) {
   try {
@@ -24,7 +25,6 @@ async function logNaverTokenVerification(accessToken: string) {
   }
 }
 
-let deviceId: string | undefined;
 type SocialLoginResult = { signupToken?: string; accessToken?: string; refreshToken?: string };
 export type SocialProvider = 'kakao' | 'naver' | 'apple';
 // 카카오 · 네이버는 SDK 액세스 토큰, Apple은 identityToken + authorizationCode 를 보낸다
@@ -54,7 +54,7 @@ export async function socialLogin(provider: SocialProvider, credential: SocialCr
   const body = {
     ...credential,
     ...(provider === 'naver' && { identityToken: '', authorizationCode: '' }),
-    deviceId: (deviceId ??= uuid.v4()),
+    deviceId: getDeviceId(),
   };
 
   if (__DEV__) {
