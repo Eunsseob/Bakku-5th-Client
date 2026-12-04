@@ -1,10 +1,11 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 
-import { getExchange, type ExchangeResponse } from '@/features/appointment/chat/api/exchangeApi';
+import { chatKeys, exchangeKeys } from '@/features/appointment/chat/api/queryKeys';
 import { useImageSource } from '@/features/appointment/chat/hooks/useImageSource';
+import { homePostsKey } from '@/features/home/api/homePosts';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import {
   ActionArea,
@@ -15,13 +16,17 @@ import {
   TopNavigation,
 } from '@/shared/components';
 
-import { getPostChatRooms } from '../../api/mypageApi';
+import {
+  completeExchangeManually,
+  getManualCompletionCandidates,
+  type ManualCompletionCandidateResponse,
+} from '../../api/mypageApi';
 import { mypageKeys } from '../../api/queryKeys';
 import { useToastMessage } from '../../hooks/useToastMessage';
 import { ToastOverlay } from '../common/ToastOverlay';
 
 // G-4 교환 완료로 바꾸기: 진입 (3511:50879) · 선택됨 (3511:50961) · 확정 확인 (3511:51083)
-// 이 글에 교환 요청한 제품 목록 = 받은 요청 채팅방(요청자가 나간 방 제외) + E-2 교환 상세의 첨부 아이템
+// Swagger exchange G-02-3: 후보 조회(요청자가 나간 방 제외) → 하나 골라 교환 완료
 
 type Candidate = {
   exchangeId: number;
@@ -31,26 +36,21 @@ type Candidate = {
   nickname: string;
 };
 
-/** 교환 요청에 첨부된 제품 → 이름 · 사진. POST 는 상대 교환글, NEW 는 새로 작성한 제품 */
-function summarizeItems({ offeredItems }: ExchangeResponse) {
+/** 후보 → 한 줄. 첨부 제품 중 POST 는 상대 교환글, NEW 는 새로 작성한 제품 */
+function toCandidate({
+  exchangeId,
+  requesterNickname,
+  offeredItems,
+}: ManualCompletionCandidateResponse): Candidate {
   const first = offeredItems.at(0);
   const name = first?.name ?? first?.post?.title ?? '삭제된 게시글';
   const rest = offeredItems.length - 1;
   return {
+    exchangeId,
+    nickname: requesterNickname,
     itemName: rest > 0 ? `${name} 외 ${rest}개` : name,
     imageUrl: first?.imageUrls?.at(0) ?? first?.post?.thumbnailUrl ?? undefined,
   };
-}
-
-async function getCandidates(postId: number, cursor?: string) {
-  const page = await getPostChatRooms(postId, cursor);
-  const content = await Promise.all(
-    page.content.map(async ({ exchangeId, counterpart }): Promise<Candidate> => {
-      const exchange = await getExchange(exchangeId);
-      return { exchangeId, nickname: counterpart.nickname, ...summarizeItems(exchange) };
-    }),
-  );
-  return { ...page, content };
 }
 
 /** 제품 한 줄: 사진 56 · 제품명 label/lg bold · 닉네임 label/md · 라디오 20 */
@@ -111,26 +111,37 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
   const accessToken = useAuthStore((state) => state.accessToken);
   const validPost = Number.isSafeInteger(postId) && postId > 0;
 
-  const query = useInfiniteQuery({
-    queryKey: [...mypageKeys.postRequests(postId), sessionId],
-    queryFn: ({ pageParam }) => getCandidates(postId, pageParam),
-    initialPageParam: undefined as string | undefined,
-    // 같은 커서가 다시 오면 끝없이 읽지 않게 멈춘다
-    getNextPageParam: (page, _pages, _cursor, cursors) =>
-      page.hasNext && page.nextCursor && !cursors.includes(page.nextCursor)
-        ? page.nextCursor
-        : undefined,
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: [...mypageKeys.completionCandidates(postId), sessionId],
+    queryFn: async () => (await getManualCompletionCandidates(postId)).map(toCandidate),
     enabled: validPost && !!accessToken,
     staleTime: 0,
   });
 
-  const candidates = [
-    ...new Map(
-      query.data?.pages.flatMap((page) => page.content).map((item) => [item.exchangeId, item]),
-    ).values(),
-  ];
+  const candidates = query.data ?? [];
   // 고른 사이에 상대가 나가서 목록에서 빠지면 선택도 풀린다
   const selected = candidates.find((item) => item.exchangeId === selectedId);
+
+  const complete = useMutation({
+    mutationFn: (exchangeId: number) => completeExchangeManually(postId, exchangeId),
+    onSuccess: () => {
+      // 글 상태(교환 완료) · 진행 중이던 약속 제안 취소가 여러 화면에 보인다
+      void queryClient.invalidateQueries({ queryKey: mypageKeys.posts });
+      void queryClient.invalidateQueries({ queryKey: homePostsKey });
+      void queryClient.invalidateQueries({ queryKey: ['post-detail', String(postId)] });
+      void queryClient.invalidateQueries({ queryKey: chatKeys.rooms });
+      void queryClient.invalidateQueries({ queryKey: exchangeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: exchangeKeys.appointments });
+      router.back();
+    },
+    onError: () => {
+      // 그사이 상대가 나갔거나 글 상태가 바뀌었을 수 있어 후보를 다시 읽는다
+      setToast('교환 완료로 바꾸지 못했어요. 다시 시도해주세요');
+      void query.refetch();
+    },
+  });
 
   const closeConfirm = () => setConfirming(false);
 
@@ -188,11 +199,6 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
           </View>
         }
         ListEmptyComponent={empty}
-        ListFooterComponent={query.isFetchingNextPage ? <ActivityIndicator /> : undefined}
-        onEndReachedThreshold={0.5}
-        onEndReached={() => {
-          if (query.hasNextPage && !query.isFetching) void query.fetchNextPage();
-        }}
       />
       <View>
         <View className="absolute inset-x-0 top-0">
@@ -202,7 +208,7 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
           main={{
             label: '교환 완료로 바꾸기',
             hierarchy: 'primary',
-            disabled: !selected,
+            disabled: !selected || complete.isPending,
             onPress: () => setConfirming(true),
           }}
         />
@@ -216,8 +222,7 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
           label: '교환 확정',
           onPress: () => {
             closeConfirm();
-            // TODO: 교환 완료로 바꾸는 API 가 Swagger 에 없다. 생기면 selected.exchangeId 로 요청하고 내 교환글로 돌아간다
-            setToast('교환 완료로 바꾸기는 아직 준비 중이에요');
+            if (selected && !complete.isPending) complete.mutate(selected.exchangeId);
           },
         }}
         secondary={{ label: '취소', onPress: closeConfirm }}

@@ -11,6 +11,8 @@ export const mypageKeys = {
   postCounts: ['members', 'me', 'posts', 'counts'] as const,
   /** 받은 요청이 하나라도 있는지 */
   postHasRequests: (postId: number) => ['members', 'me', 'posts', postId, 'has-requests'] as const,
-  postRequests: (postId: number) => ['members', 'me', 'posts', postId, 'requests'] as const,
+  /** G-4 교환 완료로 바꾸기 후보 */
+  completionCandidates: (postId: number) =>
+    ['members', 'me', 'posts', postId, 'completion-candidates'] as const,
   notificationSettings: ['members', 'me', 'notification-settings'] as const,
 };
