@@ -45,6 +45,8 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <Stack>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/login" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="(main)" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="search" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="(auth)/welcome" options={{ headerShown: false }} />

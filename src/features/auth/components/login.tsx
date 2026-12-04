@@ -135,6 +135,8 @@ export default function Login() {
         onKakao={handleKakaoLogin}
         onNaver={handleNaverLogin}
         onApple={appleAvailable ? handleAppleLogin : undefined}
+        // 개발 빌드에서만: 에뮬레이터는 카카오·네이버 로그인이 안 돼서 홈으로 바로 간다
+        onDevSkip={__DEV__ ? () => enterMainAfterAuth() : undefined}
       />
       <Modal
         visible={restriction !== undefined}
