@@ -24,7 +24,10 @@ type ChatSocketState = {
   liveRooms: Record<number, true>;
 };
 
-export const useChatSocketStore = create<ChatSocketState>(() => ({ status: 'idle', liveRooms: {} }));
+export const useChatSocketStore = create<ChatSocketState>(() => ({
+  status: 'idle',
+  liveRooms: {},
+}));
 
 /** 메시지를 보낸 뒤 MESSAGE_CREATED 를 기다리는 시간. 넘으면 전송 실패로 보여준다 */
 const SEND_TIMEOUT_MS = 15_000;
@@ -154,7 +157,9 @@ class ChatSocket {
         this.rooms.forEach((_, chatRoomId) => this.subscribeRoomFrame(chatRoomId));
         // 끊긴 사이 보내지 못한 명령을 같은 requestId · clientMessageId 로 다시 보낸다 (서버에서 멱등)
         this.pendingSends.forEach((pending) => this.publishSend(pending));
-        this.pendingReads.forEach((messageId, chatRoomId) => this.publishRead(chatRoomId, messageId));
+        this.pendingReads.forEach((messageId, chatRoomId) =>
+          this.publishRead(chatRoomId, messageId),
+        );
         this.pendingReads.clear();
         this.connectListeners.forEach((listener) => listener());
       },

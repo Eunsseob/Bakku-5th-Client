@@ -95,8 +95,7 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     queryFn: () => getCurrentAppointment(exchangeId as number),
     enabled: enabled && exchangeId !== undefined,
     // 확정된 약속은 상대가 취소할 수 있다. 소켓이 붙어 있으면 취소 SYSTEM 메시지로 알고, 끊겨 있으면 다시 읽는다
-    refetchInterval: ({ state }) =>
-      !live && state.data?.status === 'CONFIRMED' ? POLL_MS : false,
+    refetchInterval: ({ state }) => (!live && state.data?.status === 'CONFIRMED' ? POLL_MS : false),
   });
 
   const messages = messagesQuery.data?.content;
