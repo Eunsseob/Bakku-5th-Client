@@ -1,5 +1,4 @@
 import { type Query, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { uuid } from 'expo';
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 
 import { USE_MOCK_CHAT } from '@/constants/chat';
@@ -10,13 +9,12 @@ import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import {
   blockMember,
+  type ChatRoomResponse,
   type CursorPage,
   getChatRoom,
   getMessages,
   leaveChatRoom,
   type MessageResponse,
-  readMessages,
-  sendMessage,
   updateRoomNotification,
 } from '../api/chatApi';
 import {
@@ -30,13 +28,21 @@ import {
 } from '../api/exchangeApi';
 import { appointmentIdsOf, toChatRoomDetail, toOutboxMessages } from '../api/mapChat';
 import { chatKeys, exchangeKeys } from '../api/queryKeys';
+import { chatSocket, useChatSocketStore } from '../socket/chatSocket';
+import type { RoomEvent, SendChatMessageCommand } from '../socket/types';
 import { useChatStore } from '../store/useChatStore';
 import { type OutboxContent, type OutboxItem, useOutboxStore } from '../store/useOutboxStore';
 import type { AppointmentDraft } from '../types';
-import { appendOlder, mergeLatest } from '../utils/messagePages';
+import { appendOlder, mergeLatest, upsertMessage } from '../utils/messagePages';
+import { uuidv7 } from '../utils/uuidv7';
 
-/** 메시지 새로고침 간격. 소켓(MESSAGE_CREATED)이 붙기 전까지 주기적으로 다시 읽는다 */
+/** 소켓으로 이 방 이벤트를 받지 못할 때(끊김 · 구독 거절) 다시 읽는 간격 */
 const POLL_MS = 5_000;
+/**
+ * 소켓이 붙어 있어도 방 정보(CH-2)는 가끔 다시 읽는다.
+ * ROOM_STATE_UPDATED 는 아직 알림 변경 · 나가기 원인만 서버에서 보내서, 교환 상태로 입력이 막히는 경우를 놓칠 수 있다
+ */
+const LIVE_ROOM_POLL_MS = 30_000;
 /** CH-3 한 번에 읽는 메시지 수 (최대 100) */
 const MESSAGE_PAGE = 100;
 
@@ -56,12 +62,16 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
   const pendingProposalActions = useRef(new Set<number>());
   const chatRoomId = Number(roomId);
   const enabled = !USE_MOCK_CHAT && Number.isInteger(chatRoomId);
+  /** 이 방 이벤트를 소켓으로 받고 있다. 받고 있으면 메시지 · 카드를 주기적으로 다시 읽지 않는다 */
+  const live = useChatSocketStore(
+    (state) => state.status === 'connected' && state.liveRooms[chatRoomId] === true,
+  );
 
   const roomQuery = useQuery({
     queryKey: chatKeys.room(chatRoomId),
     queryFn: () => getChatRoom(chatRoomId),
     enabled,
-    refetchInterval: POLL_MS,
+    refetchInterval: live ? LIVE_ROOM_POLL_MS : POLL_MS,
   });
   const messagesQuery = useQuery({
     queryKey: chatKeys.messages(chatRoomId),
@@ -71,7 +81,7 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
       return mergeLatest(queryClient.getQueryData(chatKeys.messages(chatRoomId)), latest);
     },
     enabled,
-    refetchInterval: POLL_MS,
+    refetchInterval: live ? false : POLL_MS,
   });
 
   const exchangeId = roomQuery.data?.exchangeId;
@@ -84,8 +94,9 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     queryKey: exchangeKeys.current(exchangeId ?? 0),
     queryFn: () => getCurrentAppointment(exchangeId as number),
     enabled: enabled && exchangeId !== undefined,
-    // 확정된 약속은 상대가 새 메시지 없이 취소할 수도 있어서, 소켓이 붙기 전까지 함께 다시 읽는다
-    refetchInterval: ({ state }) => (state.data?.status === 'CONFIRMED' ? POLL_MS : false),
+    // 확정된 약속은 상대가 취소할 수 있다. 소켓이 붙어 있으면 취소 SYSTEM 메시지로 알고, 끊겨 있으면 다시 읽는다
+    refetchInterval: ({ state }) =>
+      !live && state.data?.status === 'CONFIRMED' ? POLL_MS : false,
   });
 
   const messages = messagesQuery.data?.content;
@@ -95,8 +106,10 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
       queryKey: exchangeKeys.appointment(appointmentId),
       queryFn: () => getAppointment(appointmentId),
       enabled,
+      // 소켓이 붙어 있으면 카드 상태 변경은 MESSAGE_UPDATED 로 안다
       refetchInterval: (query: Query<AppointmentResponse>) =>
-        query.state.data?.status === 'PROPOSED' || query.state.data?.status === 'CONFIRMED'
+        !live &&
+        (query.state.data?.status === 'PROPOSED' || query.state.data?.status === 'CONFIRMED')
           ? POLL_MS
           : false,
     })),
@@ -146,8 +159,47 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
       queryClient.invalidateQueries({ queryKey: chatKeys.rooms }),
     ]);
 
+  // 방 이벤트 (/user/queue/chat-rooms/{chatRoomId}). 메시지는 캐시에 바로 넣고, 카드 상세는 REST 로 다시 읽는다
+  const handleRoomEvent = useEffectEvent((event: RoomEvent) => {
+    switch (event.type) {
+      case 'MESSAGE_CREATED':
+      case 'MESSAGE_UPDATED':
+        queryClient.setQueryData<CursorPage<MessageResponse>>(
+          chatKeys.messages(chatRoomId),
+          (page) => page && upsertMessage(page, event.data),
+        );
+        // 새 메시지는 아래 lastMessageId 효과가 카드 · 방 정보를 다시 읽는다. 상태만 바뀐 카드는 여기서
+        if (event.type === 'MESSAGE_UPDATED') {
+          queryClient.invalidateQueries({ queryKey: exchangeKeys.all });
+          queryClient.invalidateQueries({ queryKey: exchangeKeys.appointments });
+          queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
+        }
+        return;
+      case 'ROOM_STATE_UPDATED': {
+        const { status, inputDisabledReason, leaveImpact, notificationEnabled } = event.data;
+        queryClient.setQueryData<ChatRoomResponse>(
+          chatKeys.room(chatRoomId),
+          (room) =>
+            room && { ...room, status, inputDisabledReason, leaveImpact, notificationEnabled },
+        );
+        return;
+      }
+      case 'COUNTERPART_STATUS_CHANGED':
+        // 상대 나감 · 탈퇴 · 제한 · 차단. 상대 정보와 입력 가능 여부를 다시 읽는다
+        queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
+        return;
+      case 'READ_POSITION_UPDATED':
+        // 상대 읽음 표시는 아직 화면에 없다
+        return;
+    }
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    return chatSocket.subscribeRoom(chatRoomId, (event) => handleRoomEvent(event));
+  }, [enabled, chatRoomId]);
+
   // 새 메시지가 오면: 카드 상태(상대가 수락 · 응답했을 수 있다)와 방 정보(나가기 팝업 종류 · 입력 가능 여부)를
-  // 다시 읽고, 읽음 처리(CH-5)
+  // 다시 읽고, 읽음 위치를 소켓으로 보낸다 (CH-5 REST 와 함께 쓰지 않는다)
   const lastMessageId = messages?.reduce((max, message) => Math.max(max, message.messageId), 0);
   const seenLastRef = useRef<number | undefined>(undefined);
   const readRef = useRef<number>(0);
@@ -163,12 +215,8 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
 
     if (lastMessageId <= Math.max(readRef.current, myLastRead)) return;
     readRef.current = lastMessageId;
-    readMessages(chatRoomId, lastMessageId)
-      .then(() => queryClient.invalidateQueries({ queryKey: chatKeys.rooms }))
-      .catch(() => {
-        // 읽음 처리는 실패해도 다음 메시지 때 다시 보낸다
-        readRef.current = 0;
-      });
+    // 끊겨 있으면 다시 연결될 때 보낸다. 목록 안 읽은 수는 ROOM_SUMMARY_UPDATED 로 바뀐다
+    chatSocket.sendRead(chatRoomId, lastMessageId);
   }, [enabled, lastMessageId, myLastRead, chatRoomId, queryClient]);
 
   // 확정된 약속이 없어지면: 카드와 방 정보를 다시 읽고, 상대가 취소했으면 알린다
@@ -197,28 +245,31 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
       });
   }, [enabled, current, confirmedId, partnerId, chatRoomId, queryClient]);
 
-  /** CH-4 보내기. 사진은 먼저 올리고(IMG-1) 한 메시지로 보낸다. 실패하면 [다시 보내기] [삭제] 가 붙는다 */
-  const deliver = async ({ id, content, sessionId: senderSession }: OutboxItem) => {
-    const { remove, setFailed } = useOutboxStore.getState();
+  /**
+   * 소켓(STOMP SEND)으로 보내고 MESSAGE_CREATED 를 기다린다. 사진은 먼저 올리고(IMG-1) 한 메시지로 보낸다.
+   * 실패하면 [다시 보내기] [삭제] 가 붙는다. 다시 보낼 때도 같은 requestId · clientMessageId · 사진 key 를 쓴다
+   */
+  const deliver = async (item: OutboxItem) => {
+    const { id, requestId, content, sessionId: senderSession } = item;
+    const { remove, setFailed, setImageKeys } = useOutboxStore.getState();
     try {
-      const body =
-        content.type === 'text'
-          ? { type: 'TEXT' as const, text: content.text }
-          : { type: 'IMAGE' as const, imageKeys: await uploadPostImages(content.uris, 'CHAT') };
+      let command: SendChatMessageCommand;
+      if (content.type === 'text') {
+        command = { requestId, clientMessageId: id, type: 'TEXT', text: content.text };
+      } else {
+        const imageKeys = item.imageKeys ?? (await uploadPostImages(content.uris, 'CHAT'));
+        setImageKeys(id, imageKeys);
+        command = { requestId, clientMessageId: id, type: 'IMAGE', imageKeys };
+      }
       // 사진을 올리는 사이 로그아웃했으면 다른 계정으로 보내지 않는다
       if (useAuthStore.getState().sessionId !== senderSession) return;
-      const sent = await sendMessage(chatRoomId, { clientMessageId: id, ...body });
-      // 다시 읽기를 기다리는 동안 말풍선이 사라지지 않게 먼저 넣는다
+      const sent = await chatSocket.sendMessage(chatRoomId, command);
+      // 방 구독 이벤트와 같은 메시지라 messageId 로 합쳐진다
       queryClient.setQueryData<CursorPage<MessageResponse>>(
         chatKeys.messages(chatRoomId),
-        (page) =>
-          page && {
-            ...page,
-            content: [sent, ...page.content.filter((item) => item.messageId !== sent.messageId)],
-          },
+        (page) => page && upsertMessage(page, sent),
       );
       remove(id);
-      await queryClient.invalidateQueries({ queryKey: chatKeys.messages(chatRoomId) });
     } catch {
       setFailed(id, true);
       // 대화할 수 없는 상태로 바뀌어서 실패했을 수 있다
@@ -247,7 +298,8 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
 
   const send = (content: OutboxContent) => {
     const item: OutboxItem = {
-      id: uuid.v4(),
+      id: uuidv7(),
+      requestId: uuidv7(),
       chatRoomId,
       sessionId: useAuthStore.getState().sessionId,
       sentAt: new Date().toISOString(),
@@ -295,13 +347,13 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     /** 이전 메시지 더 보기. 더 없거나 불러오는 중이면 아무것도 하지 않는다 */
     loadOlder,
 
-    /** CH-4 텍스트 보내기 */
+    /** 텍스트 보내기 (소켓) */
     sendText: (text: string) => {
       if (USE_MOCK_CHAT) store().send(roomId, { type: 'text', text });
       else send({ type: 'text', text });
     },
 
-    /** CH-4 사진 보내기 (한 번에 1~5장) */
+    /** 사진 보내기 (한 번에 1~5장, 소켓) */
     sendImages: (uris: string[]) => {
       if (USE_MOCK_CHAT) uris.forEach((uri) => store().send(roomId, { type: 'image', uri }));
       else send({ type: 'image', uris });

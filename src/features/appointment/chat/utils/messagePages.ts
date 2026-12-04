@@ -19,6 +19,18 @@ export function mergeLatest(loaded: MessagePage | undefined, latest: MessagePage
   return { ...loaded, content: uniqueMessages([...latest.content, ...loaded.content]) };
 }
 
+/**
+ * 소켓으로 받은 메시지를 넣는다 (MESSAGE_CREATED). 같은 messageId 가 있으면 바꾼다 (MESSAGE_UPDATED · 중복).
+ * 목록은 최신순(messageId 내림차순)이다
+ */
+export function upsertMessage(loaded: MessagePage, message: MessageResponse): MessagePage {
+  const content = [
+    message,
+    ...loaded.content.filter(({ messageId }) => messageId !== message.messageId),
+  ].sort((a, b) => b.messageId - a.messageId);
+  return { ...loaded, content };
+}
+
 /** 이전 메시지(older)를 뒤에 붙인다. cursor: older 를 읽을 때 쓴 커서. 그 사이 커서가 바뀌었으면 버린다 */
 export function appendOlder(
   loaded: MessagePage | undefined,

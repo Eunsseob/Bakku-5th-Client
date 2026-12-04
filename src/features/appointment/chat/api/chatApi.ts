@@ -154,28 +154,7 @@ export function getMessages(
   });
 }
 
-/** imageKeys: 먼저 올린 사진(IMG-1, purpose CHAT) 1~5장 */
-export type SendMessageRequest = { clientMessageId: string } & (
-  { type: 'TEXT'; text: string } | { type: 'IMAGE'; imageKeys: string[] }
-);
-
-/** CH-4 보내기. 같은 clientMessageId 로 다시 보내면 새로 저장하지 않고 기존 메시지를 돌려준다 */
-export function sendMessage(chatRoomId: number, body: SendMessageRequest) {
-  return apiData<MessageResponse>({
-    method: 'POST',
-    url: `${roomUrl(chatRoomId)}/messages`,
-    data: body,
-  });
-}
-
-/** CH-5 읽음 처리 */
-export function readMessages(chatRoomId: number, lastReadMessageId: number) {
-  return apiData<{ chatRoomId: number; lastReadMessageId: number; unreadCount: number }>({
-    method: 'POST',
-    url: `${roomUrl(chatRoomId)}/read`,
-    data: { lastReadMessageId },
-  });
-}
+// CH-4 보내기 · CH-5 읽음은 소켓(socket/chatSocket)으로 한다. 서버 가이드: STOMP 와 함께 쓰지 않는다
 
 /** CH-6 이 방 알림 끄기 · 켜기 */
 export function updateRoomNotification(chatRoomId: number, enabled: boolean) {

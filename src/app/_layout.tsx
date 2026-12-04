@@ -6,6 +6,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 
+import { useChatSocketConnection } from '@/features/appointment/chat';
 import { queryClient } from '@/shared/api/queryClient';
 
 SplashScreen.preventAutoHideAsync();
@@ -25,6 +26,8 @@ const PRETENDARD: FontFamilyDefinition[] = [
 
 export default function RootLayout() {
   const [loaded, error] = useFonts(PRETENDARD);
+  // 로그인 중이면 채팅 소켓 연결 (끊기면 다시 연결)
+  useChatSocketConnection();
 
   useEffect(() => {
     if (loaded || error) {

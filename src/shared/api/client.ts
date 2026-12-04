@@ -129,6 +129,16 @@ async function refreshTokens(sessionId: number, refreshToken: string) {
   }
 }
 
+/**
+ * axios 밖(채팅 소켓 CONNECT 의 AUTH_002 등)에서 access token 이 만료됐을 때 재발급한다.
+ * 이미 재발급 중이면 그 결과를 기다린다. 재발급이 거절(AUTH_004 · MEMBER_003)되면 로그인 화면으로 간다.
+ */
+export async function refreshAccessToken() {
+  const { refreshToken, sessionId } = useAuthStore.getState();
+  if (!refreshToken) throw new Error('로그인 정보가 없어요.');
+  await refreshTokens(sessionId, refreshToken);
+}
+
 apiClient.interceptors.response.use(
   (response) => {
     if (__DEV__ && response.data?.success === false) {

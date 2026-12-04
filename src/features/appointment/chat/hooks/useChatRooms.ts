@@ -8,10 +8,11 @@ import { getChatRooms } from '../api/chatApi';
 import { toChatRoomSummary } from '../api/mapChat';
 import { MOCK_CHAT_ROOMS } from '../api/mockChats';
 import { chatKeys } from '../api/queryKeys';
+import { useChatSocketStore } from '../socket/chatSocket';
 import { useChatStore } from '../store/useChatStore';
 import type { RequestDirection, RoomStatusFilter } from '../types';
 
-/** 목록 새로고침 간격. 소켓(MESSAGE_CREATED)이 붙기 전까지 주기적으로 다시 읽는다 */
+/** 소켓이 끊겨 있을 때만 이 간격으로 다시 읽는다. 연결돼 있으면 목록 이벤트로 갱신한다 */
 const POLL_MS = 10_000;
 /** CH-1 한 번에 읽는 채팅방 수 (최대 50) */
 const PAGE_SIZE = 50;
@@ -29,6 +30,7 @@ type ChatRoomFilters = {
 /** E 채팅·약속-1 채팅 목록. 서버(CH-1) 또는 목업. 필터는 함께 적용된다 */
 export function useChatRooms({ direction, status }: ChatRoomFilters = {}) {
   const roomDetails = useChatStore((state) => state.rooms);
+  const socketConnected = useChatSocketStore((state) => state.status === 'connected');
   const query = useInfiniteQuery({
     queryKey: chatKeys.roomList(direction, status),
     queryFn: ({ pageParam }) =>
@@ -42,7 +44,7 @@ export function useChatRooms({ direction, status }: ChatRoomFilters = {}) {
     getNextPageParam: ({ hasNext, nextCursor }, _pages, _cursor, cursors) =>
       hasNext && nextCursor && !cursors.includes(nextCursor) ? nextCursor : undefined,
     enabled: !USE_MOCK_CHAT,
-    refetchInterval: POLL_MS,
+    refetchInterval: socketConnected ? false : POLL_MS,
   });
 
   // 채팅방에서 돌아오면 안 읽은 수 · 마지막 메시지를 다시 읽는다
