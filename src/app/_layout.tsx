@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 
 import { useChatSocketConnection } from '@/features/appointment/chat';
+import { usePushNotifications } from '@/features/push';
 import { queryClient } from '@/shared/api/queryClient';
 
 SplashScreen.preventAutoHideAsync();
@@ -28,6 +29,8 @@ export default function RootLayout() {
   const [loaded, error] = useFonts(PRETENDARD);
   // 로그인 중이면 채팅 소켓 연결 (끊기면 다시 연결)
   useChatSocketConnection();
+  // 로그인하면 FCM 토큰 등록, 알림을 누르면 채팅방으로 이동
+  usePushNotifications(loaded || !!error);
 
   useEffect(() => {
     if (loaded || error) {
