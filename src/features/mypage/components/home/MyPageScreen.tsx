@@ -5,17 +5,19 @@ import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { Fragment, useCallback } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
+import { useHasUnreadNotifications } from '@/features/notifications';
 import { Badge, Button, Divider, MenuRow, TextDivider, TopNavigation } from '@/shared/components';
 
 import { getMyInfo, getMyPostCounts } from '../../api/mypageApi';
 import { mypageKeys } from '../../api/queryKeys';
-import { MANNER_TIERS } from '../../utils/mannerTier';
+import { DEFAULT_MANNER_TIER, MANNER_TIERS } from '../../utils/mannerTier';
 import { GradeIcon } from '../common/GradeIcon';
 
 // G. 마이페이지 (2729:30645 · 등급별 카드 3627:52068)
 // 프로필 카드(MB-2 등급 · 닉네임 · 교환 횟수) [내 프로필] · 글 개수(PO-13) · 내가 올린 교환글 · 교환 내역 · 설정
 
 export function MyPageScreen() {
+  const hasUnreadNotifications = useHasUnreadNotifications();
   const me = useQuery({ queryKey: mypageKeys.me, queryFn: getMyInfo });
   const counts = useQuery({ queryKey: mypageKeys.postCounts, queryFn: getMyPostCounts });
 
@@ -29,8 +31,8 @@ export function MyPageScreen() {
     }, [refetchMe, refetchCounts]),
   );
 
-  // 교환 0회면 등급이 없다 (Figma 에 없는 상태라 아이콘과 배지를 숨긴다)
-  const tier = me.data?.mannerTier;
+  // 교환 0회면 서버가 등급을 주지 않는다. 내 프로필(초기 상태 3863:53340)처럼 교환연습생으로 보여준다
+  const tier = me.data ? (me.data.mannerTier ?? DEFAULT_MANNER_TIER) : undefined;
   const tierStyle = tier ? MANNER_TIERS[tier] : undefined;
   const countItems = [
     { label: '교환 가능', value: counts.data?.available },
@@ -47,8 +49,8 @@ export function MyPageScreen() {
           {
             icon: BellIcon,
             accessibilityLabel: '알림',
-            // TODO: 알림 화면이 서버 알림과 연결되면 안 읽은 알림 점 배지(NT-2)를 붙인다
             onPress: () => router.push('/notifications'),
+            badge: hasUnreadNotifications,
           },
         ]}
       />

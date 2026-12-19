@@ -19,7 +19,7 @@ export type MyInfoResponse = {
   nickname: string;
   birthDate: string;
   gender: 'MALE' | 'FEMALE' | null;
-  /** 교환 완료 횟수. 0이면 '첫 교환을 기다리고 있어요' */
+  /** 교환 완료 횟수. 0이면 내 프로필 초기 상태 (교환연습생 · 0점) */
   completedCount: number;
   /** 다음 닉네임 변경 가능 시각. null 이면 지금 변경 가능 */
   nicknameChangeableAt: string | null;

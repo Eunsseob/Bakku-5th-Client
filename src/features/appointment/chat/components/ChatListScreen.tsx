@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 
+import { useHasUnreadNotifications } from '@/features/notifications';
 import { EmptyState, TopNavigation, type TopNavigationTab } from '@/shared/components';
 
 import { useChatRooms } from '../hooks/useChatRooms';
@@ -22,6 +23,7 @@ const STATUS_OPTIONS: { key: RoomStatusFilter | typeof ALL; label: string }[] = 
 ];
 
 export function ChatListScreen() {
+  const hasUnreadNotifications = useHasUnreadNotifications();
   // 상태와 받은 · 보낸 요청은 함께 적용되고, 서버(CH-1 status · direction)가 걸러 준다
   const [status, setStatus] = useState<RoomStatusFilter>();
   const [direction, setDirection] = useState<RequestDirection>();
@@ -50,7 +52,14 @@ export function ChatListScreen() {
       <TopNavigation
         type="home"
         title="채팅"
-        actions={[{ icon: BellIcon, accessibilityLabel: '알림', onPress: () => {} }]}
+        actions={[
+          {
+            icon: BellIcon,
+            accessibilityLabel: '알림',
+            onPress: () => router.push('/notifications'),
+            badge: hasUnreadNotifications,
+          },
+        ]}
         // 목록이 비어도 탭은 보인다 (E-1-1). 결과가 없는 필터에서 다른 탭으로 돌아갈 수 있어야 한다
         // [상태] 는 늘 선택된 모양이다 (처음에는 전체)
         tabs={{

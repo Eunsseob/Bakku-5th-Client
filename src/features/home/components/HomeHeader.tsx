@@ -4,6 +4,8 @@ import { MagnifyingGlassIcon } from 'phosphor-react-native/src/icons/MagnifyingG
 import type { ComponentRef, Ref } from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { useHasUnreadNotifications } from '@/features/notifications';
+
 const exchangeModes = ['지금 교환', '일반 교환'] as const;
 export type ExchangeMode = (typeof exchangeModes)[number];
 
@@ -22,6 +24,7 @@ type Props = {
 };
 
 export default function HomeHeader({ filterScrollRef, ...props }: Props) {
+  const hasUnreadNotifications = useHasUnreadNotifications();
   const chips = [
     {
       label: '전체',
@@ -52,7 +55,12 @@ export default function HomeHeader({ filterScrollRef, ...props }: Props) {
             accessibilityLabel: '굿즈 검색',
             onPress: props.onSearchPress,
           },
-          { icon: BellIcon, accessibilityLabel: '알림', onPress: props.onNotificationsPress },
+          {
+            icon: BellIcon,
+            accessibilityLabel: '알림',
+            onPress: props.onNotificationsPress,
+            badge: hasUnreadNotifications,
+          },
         ]}
       />
       <ScrollView

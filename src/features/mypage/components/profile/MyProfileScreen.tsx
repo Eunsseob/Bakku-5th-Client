@@ -25,9 +25,10 @@ import {
   type NoShowResponse,
 } from '../../api/mypageApi';
 import { mypageKeys } from '../../api/queryKeys';
+import { DEFAULT_MANNER_TIER } from '../../utils/mannerTier';
 import { MannerCard } from './MannerCard';
 
-// G1-1 내 프로필 (3376:49236)
+// G1-1 내 프로필 (3376:49236) · 초기 상태 (3863:53340)
 // MB-2 닉네임 · 교환 완료 횟수 · 등급과 점수 · 이용 상태, MB-8 노쇼 기록
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -122,11 +123,8 @@ export function MyProfileScreen() {
   const confirmedCount = info?.noShow?.confirmedCount ?? countOf('CONFIRMED');
   const pendingCount = info?.noShow?.pendingCount ?? countOf('PENDING');
 
-  let summary = ' ';
-  if (info) {
-    summary =
-      info.completedCount > 0 ? `교환완료 ${info.completedCount}회` : '첫 교환을 기다리고 있어요';
-  }
+  // 교환 0회(초기 상태 3863:53340)도 '교환완료 0회'
+  const summary = info ? `교환완료 ${info.completedCount}회` : ' ';
 
   return (
     <View className="flex-1 bg-surface-standard">
@@ -155,9 +153,10 @@ export function MyProfileScreen() {
               수정하기
             </Button>
           </View>
+          {/* 교환 0회면 서버가 등급 · 점수를 주지 않는다. 그래도 교환연습생 · 0점으로 보여준다 */}
           <MannerCard
-            tier={info?.mannerTier}
-            score={info?.mannerScore}
+            tier={info ? (info.mannerTier ?? DEFAULT_MANNER_TIER) : undefined}
+            score={info ? (info.mannerScore ?? 0) : undefined}
             completedCount={info?.completedCount}
             noShowCount={confirmedCount}
           />

@@ -120,7 +120,10 @@ export default function TagSelection({ editing = false }: { editing?: boolean })
             accessibilityLabel="태그 입력"
             placeholder="태그 입력"
             placeholderTextColor="#99A1AF"
-            className="min-w-0 flex-1 p-0 font-sans text-[16px] leading-[26px] text-[#364153]"
+            // lineHeight 를 주면 iOS 한 줄 입력칸에서 글자가 가운데보다 아래로 내려간다.
+            // 줄 높이 대신 높이를 26 으로 고정하고 가운데 정렬한다 (TextField 와 같은 방식).
+            textAlignVertical="center"
+            className="h-[26px] min-w-0 flex-1 p-0 font-sans text-[16px] text-[#364153]"
             style={{ minWidth: 0, flexShrink: 1, includeFontPadding: false }}
             autoCapitalize="none"
             autoCorrect={false}
