@@ -6,6 +6,8 @@ import { Platform, TurboModuleRegistry } from 'react-native';
 
 import { registerDevice } from '@/features/auth/api/device';
 import { getDeviceId } from '@/features/auth/utils/deviceId';
+import { notificationKeys } from '@/features/notifications/api/queryKeys';
+import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import { isViewingTarget, parsePushTarget, targetKey, type PushTarget } from '../utils/pushTarget';
@@ -164,6 +166,12 @@ export function usePushNotifications(navigationReady: boolean) {
 
       if (messaging) {
         const instance = messaging.getMessaging();
+        // 앱을 보고 있을 때 푸시가 오면 안 읽은 알림 수 · 알림 목록을 다시 읽는다 (NT-2)
+        cleanups.push(
+          messaging.onMessage(instance, async () => {
+            void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+          }),
+        );
         // Android 는 앱을 보고 있을 때 온 FCM 알림을 시스템이 띄우지 않아서 직접 띄운다.
         // iOS 는 위 setNotificationHandler · firebase.json 의 표시 옵션으로 시스템이 띄운다
         if (Platform.OS === 'android' && notifications) {

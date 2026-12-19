@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import NotificationsScreen from '@/features/home/components/NotificationsScreen';
+import { NotificationsScreen } from '@/features/notifications';
 
 export default function NotificationsRoute() {
   return (

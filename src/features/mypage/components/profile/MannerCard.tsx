@@ -1,5 +1,5 @@
 import { PlusCircleIcon } from 'phosphor-react-native/src/icons/PlusCircle';
-import { XIcon } from 'phosphor-react-native/src/icons/X';
+import { ProhibitIcon } from 'phosphor-react-native/src/icons/Prohibit';
 import { Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -10,7 +10,8 @@ import type { MannerTier } from '../../api/mypageApi';
 import { MANNER_TIERS } from '../../utils/mannerTier';
 import { GradeIcon } from '../common/GradeIcon';
 
-// G1-1 내 프로필 등급 카드 (3376:49236 · 등급별 색 3627:52036)
+// G1-1 내 프로필 등급 카드 (3376:49236 · 초기 상태 3863:53340 · 등급별 색 3627:52036)
+// 초기 상태(교환 0회): 교환 연습생 · 0 점 · 빈 점수 바(object/inverse/neutral 만)
 
 // 점수의 최댓값은 Swagger · Figma 에 없다. Figma 에서 100점이 가득 찬 바라서 100 으로 그린다
 const MAX_SCORE = 100;
@@ -32,18 +33,26 @@ function ScoreBar({ score, colors }: { score: number; colors: [string, string] }
   );
 }
 
-/** 아이콘 16 + 간격 4 + body/lg */
-function Stat({ icon, children }: { icon: IconComponent; children: string }) {
+/** 아이콘 20 (누적교환 plus-circle-fill · 노쇼 prohibit-bold) + 간격 4 + body/lg */
+function Stat({
+  icon,
+  weight,
+  children,
+}: {
+  icon: IconComponent;
+  weight: 'fill' | 'bold';
+  children: string;
+}) {
   return (
     <View className="flex-row items-center gap-1">
-      <Icon icon={icon} size="md" color={semantic.object.alternative} />
+      <Icon icon={icon} size="lg" weight={weight} color={semantic.object.alternative} />
       <Text className="font-sans text-body-lg font-normal text-object-neutral">{children}</Text>
     </View>
   );
 }
 
 type MannerCardProps = {
-  /** 교환 0회면 등급 · 점수가 없다. 그러면 횟수만 보여준다 */
+  /** 불러오기 전(undefined)에는 횟수만 보여준다. 교환 0회는 부르는 쪽에서 교환연습생 · 0점으로 넘긴다 */
   tier: MannerTier | null | undefined;
   score: number | null | undefined;
   completedCount: number | undefined;
@@ -59,12 +68,16 @@ export function MannerCard({ tier, score, completedCount, noShowCount }: MannerC
           <View className="flex-row items-center gap-2">
             <View className="flex-1 gap-0.5">
               <Text className={`font-sans text-title-2 font-semibold ${style.titleClassName}`}>
-                {style.label}
+                {style.title}
               </Text>
               {typeof score === 'number' ? (
-                <Text className="font-sans text-label-lg font-semibold text-black">
-                  {`${score}점`}
-                </Text>
+                // 점수와 '점' 은 따로 쓰고 2 만큼 띄운다
+                <View className="flex-row gap-0.5">
+                  <Text className="font-sans text-label-lg font-semibold text-black">
+                    {String(score)}
+                  </Text>
+                  <Text className="font-sans text-label-lg font-semibold text-black">점</Text>
+                </View>
               ) : null}
             </View>
             <GradeIcon tier={tier} />
@@ -73,8 +86,11 @@ export function MannerCard({ tier, score, completedCount, noShowCount }: MannerC
         </>
       ) : null}
       <View className="gap-0.5">
-        <Stat icon={PlusCircleIcon}>{`누적교환 횟수 ${completedCount ?? '-'} 회`}</Stat>
-        <Stat icon={XIcon}>{`노쇼 횟수 ${noShowCount ?? '-'} 회`}</Stat>
+        <Stat
+          icon={PlusCircleIcon}
+          weight="fill"
+        >{`누적교환 횟수 ${completedCount ?? '-'} 회`}</Stat>
+        <Stat icon={ProhibitIcon} weight="bold">{`노쇼 횟수 ${noShowCount ?? '-'} 회`}</Stat>
       </View>
     </View>
   );
