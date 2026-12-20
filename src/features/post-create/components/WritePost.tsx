@@ -18,6 +18,7 @@ import { useAuthStore } from '@/shared/api/useAuthStore';
 import { runAsync } from '@/shared/utils/runAsync';
 import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
 import { Modal } from '@/shared/components/display/Modal';
+import { Loading } from '@/shared/components/indicator/Loading';
 import {
   createPost,
   PostImageValidationError,
@@ -395,6 +396,8 @@ export default function WritePost({
     <>
       <Stack.Screen options={{ headerShown: false }} />
       {renderStep()}
+      {/* 사진 올리는 동안 화면을 덮는다 (Figma 내 굿즈 정보-사진 업로드-업로드 중) */}
+      {isUploadingPhotos && <Loading overlay accessibilityLabel="사진 올리는 중" />}
       <Modal
         visible={showDiscardConfirm}
         title="작성을 중단할까요?"

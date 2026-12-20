@@ -1,6 +1,14 @@
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import { useNow } from '@/shared/hooks/useNow';
-import { BottomSheet, Chip, EmptyState, Fab, ListItem, TopNavigation } from '@/shared/components';
+import {
+  BottomSheet,
+  Chip,
+  EmptyState,
+  Fab,
+  ListItem,
+  TopNavigation,
+  Loading,
+} from '@/shared/components';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { AxiosError, isAxiosError } from 'axios';
 import { router } from 'expo-router';
@@ -8,7 +16,6 @@ import type { IconProps } from 'phosphor-react-native';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -356,7 +363,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
               ) : waitingForKeyword ||
                 posts.isLoading ||
                 (!searchVisible && location !== '전체' && hubs.isLoading) ? (
-                <ActivityIndicator className="py-12" />
+                <Loading accessibilityLabel="게시글 불러오는 중" />
               ) : showHomeEmpty ? (
                 <EmptyState className="!px-0" icon={EmptyFeedIcon} {...homeEmptyContent!} />
               ) : posts.isError && !posts.data ? (
@@ -384,7 +391,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
             }
             ListFooterComponent={
               !canFetch ? undefined : posts.isFetchingNextPage ? (
-                <ActivityIndicator className="py-4" />
+                <Loading inline className="py-4" />
               ) : !homeLoadFailed &&
                 posts.hasNextPage &&
                 (!visiblePosts.length || posts.isFetchNextPageError) ? (
@@ -431,7 +438,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
               leading={{ type: 'radio', checked: !selectedHub }}
               onPress={() => selectRegion('전체')}
             />
-            {hubs.isLoading && <ActivityIndicator className="py-4" />}
+            {hubs.isLoading && <Loading inline className="py-4" />}
             {hubs.isError && !hubs.data && (
               <ListItem label="거점 목록 다시 불러오기" onPress={() => void hubs.refetch()} />
             )}

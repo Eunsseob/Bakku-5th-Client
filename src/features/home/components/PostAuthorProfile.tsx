@@ -10,6 +10,7 @@ import {
   ListItem,
   Thumbnail,
   TopNavigation,
+  Loading,
 } from '@/shared/components';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
@@ -19,15 +20,7 @@ import { ProhibitIcon } from 'phosphor-react-native/src/icons/Prohibit';
 import { SirenIcon } from 'phosphor-react-native/src/icons/Siren';
 import { UserIcon } from 'phosphor-react-native/src/icons/User';
 import { useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Platform,
-  Pressable,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { FlatList, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getMemberProfile, MemberProfileUnavailableError } from '../api/memberProfile';
@@ -112,7 +105,7 @@ export default function PostAuthorProfile() {
         }}
       />
       {canLoad && author.isFetching ? (
-        <ActivityIndicator className="mt-8" />
+        <Loading accessibilityLabel="프로필 불러오는 중" />
       ) : unavailableError?.code === 'MEMBER_202' ? (
         <View className="flex-1 items-center justify-center px-4" style={{ paddingBottom: bottom }}>
           <Text
@@ -189,7 +182,7 @@ export default function PostAuthorProfile() {
           }
           ListEmptyComponent={
             memberPosts.isFetching ? (
-              <ActivityIndicator className="mt-3" />
+              <Loading inline className="py-4" />
             ) : memberPosts.isError ? (
               <EmptyState
                 title={
@@ -209,7 +202,7 @@ export default function PostAuthorProfile() {
           }
           ListFooterComponent={
             posts.length > 0 && memberPosts.isFetchingNextPage ? (
-              <ActivityIndicator className="mt-3" />
+              <Loading inline className="py-4" />
             ) : posts.length > 0 && memberPosts.isFetchNextPageError ? (
               <EmptyState
                 title="다음 교환글을 불러오지 못했어요."

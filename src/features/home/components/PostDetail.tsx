@@ -8,6 +8,7 @@ import {
   PlaceSummary,
   Toast,
   TopNavigation,
+  Loading,
 } from '@/shared/components';
 import { InteractionLayer } from '@/shared/components/decoration/InteractionLayer';
 import { useNow } from '@/shared/hooks/useNow';
@@ -23,16 +24,7 @@ import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple';
 import { SirenIcon } from 'phosphor-react-native/src/icons/Siren';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -170,7 +162,7 @@ export default function PostDetail() {
       >
         <Stack.Screen options={{ headerShown: false }} />
         {isLoadingDetail ? (
-          <ActivityIndicator accessibilityLabel="게시글 불러오는 중" />
+          <Loading accessibilityLabel="게시글 불러오는 중" />
         ) : (
           <Text className="font-sans text-[16px] text-[#364153]">
             {!validId

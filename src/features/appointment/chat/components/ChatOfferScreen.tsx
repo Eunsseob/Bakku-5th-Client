@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThreeVertical';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { postImageSource } from '@/features/home/api/postDetail';
@@ -11,7 +11,7 @@ import PostGallery from '@/features/home/components/PostGallery';
 import PostPreviewText from '@/features/home/components/PostPreviewText';
 import { getMyInfo } from '@/features/mypage/api/mypageApi';
 import { useAuthStore } from '@/shared/api/useAuthStore';
-import { EmptyState, TopNavigation } from '@/shared/components';
+import { EmptyState, TopNavigation, Loading } from '@/shared/components';
 
 import { getExchange } from '../api/exchangeApi';
 import { exchangeKeys } from '../api/queryKeys';
@@ -91,7 +91,7 @@ export function ChatOfferScreen({ exchangeId, itemId }: { exchangeId: number; it
       ) : (
         <View className="flex-1 justify-center">
           {enabled && exchange.isPending ? (
-            <ActivityIndicator accessibilityLabel="교환 물건 불러오는 중" />
+            <Loading accessibilityLabel="교환 물건 불러오는 중" />
           ) : exchange.isError ? (
             <EmptyState
               title="교환 물건을 불러오지 못했어요."

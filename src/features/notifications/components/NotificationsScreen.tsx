@@ -6,12 +6,12 @@ import { ArrowsClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowsClock
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { ChatCircleIcon } from 'phosphor-react-native/src/icons/ChatCircle';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CursorPage } from '@/features/appointment/chat/api/chatApi';
 import { timeAgo } from '@/features/home/utils/timeAgo';
-import { EmptyState, Icon, type IconComponent, TopNavigation } from '@/shared/components';
+import { EmptyState, Icon, type IconComponent, TopNavigation, Loading } from '@/shared/components';
 import { NotificationBadge } from '@/shared/components/navigation/NotificationBadge';
 
 import {
@@ -220,9 +220,7 @@ export function NotificationsScreen() {
     <View className="flex-1 bg-surface-standard">
       {header}
       {isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color={semantic.object.assistive} />
-        </View>
+        <Loading accessibilityLabel="알림 불러오는 중" />
       ) : (
         <FlatList
           data={notifications}
@@ -244,11 +242,7 @@ export function NotificationsScreen() {
               </Text>
             </View>
           }
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator className="py-4" color={semantic.object.assistive} />
-            ) : undefined
-          }
+          ListFooterComponent={isFetchingNextPage ? <Loading inline className="py-4" /> : undefined}
         />
       )}
     </View>

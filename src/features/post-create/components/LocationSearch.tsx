@@ -1,4 +1,4 @@
-import { Button, Icon, SearchListResult, TopNavigation } from '@/shared/components';
+import { Button, Icon, SearchListResult, TopNavigation, Loading } from '@/shared/components';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import {
   PlaceSearchConnectionError,
@@ -8,7 +8,7 @@ import {
   type PlaceResult,
 } from '../api/placeSearch';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Text, type TextInput, View } from 'react-native';
+import { FlatList, Keyboard, Text, type TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Place = PlaceResult;
@@ -140,7 +140,7 @@ export default function LocationSearch({ initialQuery, modalShown, onBack, onSel
         )}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator style={{ paddingVertical: 32 }} color="#364153" />
+            <Loading inline className="py-8" />
           ) : status ? undefined : (
             <Text className="px-4 py-8 text-center font-sans text-[14px] text-[#99A1AF]">
               {text && !canSearch

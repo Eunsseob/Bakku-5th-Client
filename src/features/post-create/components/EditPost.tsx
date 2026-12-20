@@ -1,9 +1,9 @@
 import { getPostDetail, postEditLockedMessage } from '@/features/home/api/postDetail';
 import { useAuthStore } from '@/shared/api/useAuthStore';
-import { Button, TopNavigation } from '@/shared/components';
+import { Button, TopNavigation, Loading } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import WritePost from './WritePost';
 
@@ -43,7 +43,7 @@ export default function EditPost() {
       />
       <View className="flex-1 items-center justify-center gap-4 px-4">
         {detail.isLoading ? (
-          <ActivityIndicator />
+          <Loading accessibilityLabel="게시글 불러오는 중" />
         ) : (
           <>
             <Text className="font-sans text-[#232531]">

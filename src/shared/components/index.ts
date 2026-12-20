@@ -21,7 +21,7 @@ export {
   type LabelButtonSize,
 } from './action/LabelButton';
 
-// 인디케이터 Indicator: 배지
+// 인디케이터 Indicator: 배지 · 로딩
 export {
   Badge,
   type BadgeHierarchy,
@@ -29,6 +29,7 @@ export {
   type BadgeTheme,
   type BadgeVariant,
 } from './indicator/Badge';
+export { Loading, LoadingSpinner, type LoadingSpinnerSize } from './indicator/Loading';
 
 // 데코레이션 Decoration: 인터렉션 레이어
 export { InteractionLayer, PRESSED_OPACITY } from './decoration/InteractionLayer';

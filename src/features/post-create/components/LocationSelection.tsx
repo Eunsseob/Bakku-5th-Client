@@ -1,4 +1,4 @@
-import { Chip, Icon } from '@/shared/components';
+import { Chip, Icon, Loading } from '@/shared/components';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import { getHomeHubs, type HomeHub } from '@/features/home/api/homeRegion';
 import { useQuery } from '@tanstack/react-query';
@@ -6,17 +6,7 @@ import { XIcon } from 'phosphor-react-native/src/icons/X';
 import * as Location from 'expo-location';
 import { MagnifyingGlassIcon } from 'phosphor-react-native/src/icons/MagnifyingGlass';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Keyboard,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { searchPlaces } from '../api/placeSearch';
@@ -264,7 +254,7 @@ export default function LocationSelection({
           >
             {query || '장소, 지하철, 주소 검색'}
           </Text>
-          {searching && <ActivityIndicator size="small" color="#364153" />}
+          {searching && <Loading inline />}
         </Pressable>
         <ScrollView
           horizontal
@@ -273,7 +263,7 @@ export default function LocationSelection({
           contentContainerStyle={{ gap: 8, paddingTop: 12 }}
           keyboardShouldPersistTaps="handled"
         >
-          {hubs.isLoading && <ActivityIndicator size="small" />}
+          {hubs.isLoading && <Loading inline />}
           {hubs.isError && !hubs.data && (
             <Chip size="sm" onPress={() => void hubs.refetch()}>
               거점 다시 불러오기

@@ -2,14 +2,14 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getPostChatRooms } from '@/features/appointment/chat/api/chatApi';
 import { toChatRoomSummary } from '@/features/appointment/chat/api/mapChat';
 import { ChatListItem } from '@/features/appointment/chat/components/ChatListItem';
 import { useAuthStore } from '@/shared/api/useAuthStore';
-import { EmptyState, TopNavigation } from '@/shared/components';
+import { EmptyState, TopNavigation, Loading } from '@/shared/components';
 
 import { getPostDetail } from '../api/postDetail';
 
@@ -81,7 +81,7 @@ export function ReceivedRequestsScreen({ postId }: { postId: string }) {
       {!accessToken || unavailableMessage ? (
         <EmptyState title={unavailableMessage ?? '로그인 후 교환 요청을 볼 수 있어요.'} />
       ) : chats.isLoading ? (
-        <ActivityIndicator className="mt-6" />
+        <Loading accessibilityLabel="교환 요청 불러오는 중" />
       ) : (
         <FlatList
           data={rooms}
@@ -102,7 +102,7 @@ export function ReceivedRequestsScreen({ postId }: { postId: string }) {
             isError ? (
               requestError(chats.isFetchNextPageError)
             ) : isFetching ? (
-              <ActivityIndicator />
+              <Loading accessibilityLabel="교환 요청 불러오는 중" />
             ) : (
               <EmptyState title="받은 교환 요청이 없어요." />
             )
@@ -111,7 +111,7 @@ export function ReceivedRequestsScreen({ postId }: { postId: string }) {
             !rooms.length ? undefined : chats.isFetchNextPageError ? (
               requestError(true)
             ) : chats.isFetchingNextPage ? (
-              <ActivityIndicator className="mt-4" />
+              <Loading inline className="py-4" />
             ) : undefined
           }
           renderItem={({ item }) => (

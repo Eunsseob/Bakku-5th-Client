@@ -5,7 +5,7 @@ import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThree
 import { SirenIcon } from 'phosphor-react-native/src/icons/Siren';
 import { UserIcon } from 'phosphor-react-native/src/icons/User';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 
 import { semantic } from '@/design-tokens';
 import { useAuthStore } from '@/shared/api/useAuthStore';
@@ -18,6 +18,7 @@ import {
   Icon,
   IconButton,
   TopNavigation,
+  Loading,
 } from '@/shared/components';
 
 import {
@@ -154,7 +155,7 @@ export function ExchangeHistoryScreen({ reportCompleted }: { reportCompleted?: s
 
   let body;
   if (history.isPending && signedIn) {
-    body = <ActivityIndicator accessibilityLabel="교환 내역 불러오는 중" />;
+    body = <Loading accessibilityLabel="교환 내역 불러오는 중" />;
   } else if (history.isError && items.length === 0) {
     body = (
       <EmptyState
@@ -213,7 +214,7 @@ export function ExchangeHistoryScreen({ reportCompleted }: { reportCompleted?: s
             if (history.hasNextPage && !history.isFetching) void history.fetchNextPage();
           }}
           ListFooterComponent={
-            history.isFetchingNextPage ? <ActivityIndicator className="py-2" /> : undefined
+            history.isFetchingNextPage ? <Loading inline className="py-2" /> : undefined
           }
         />
       )}

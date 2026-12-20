@@ -4,10 +4,17 @@ import { ArrowsCounterClockwiseIcon } from 'phosphor-react-native/src/icons/Arro
 import { NotePencilIcon } from 'phosphor-react-native/src/icons/NotePencil';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, Text, View } from 'react-native';
+import { FlatList, Platform, Pressable, Text, View } from 'react-native';
 
 import { postDeleteLockedMessage, postEditLockedMessage } from '@/features/home/api/postDetail';
-import { BottomSheet, Button, EmptyState, Modal, TopNavigation } from '@/shared/components';
+import {
+  BottomSheet,
+  Button,
+  EmptyState,
+  Modal,
+  TopNavigation,
+  Loading,
+} from '@/shared/components';
 import { useNow } from '@/shared/hooks/useNow';
 
 import {
@@ -137,7 +144,7 @@ export function MyPostsScreen() {
 
   let body;
   if (posts.isPending) {
-    body = <ActivityIndicator accessibilityLabel="내 교환글 불러오는 중" />;
+    body = <Loading accessibilityLabel="내 교환글 불러오는 중" />;
   } else if (posts.isError && visible.length === 0) {
     body = (
       <EmptyState
@@ -192,7 +199,7 @@ export function MyPostsScreen() {
             if (posts.hasNextPage && !posts.isFetching) void posts.fetchNextPage();
           }}
           ListFooterComponent={
-            posts.isFetchingNextPage ? <ActivityIndicator className="py-2" /> : undefined
+            posts.isFetchingNextPage ? <Loading inline className="py-2" /> : undefined
           }
         />
       )}
