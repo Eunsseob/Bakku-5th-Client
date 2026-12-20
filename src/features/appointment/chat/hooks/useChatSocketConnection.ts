@@ -6,7 +6,12 @@ import { USE_MOCK_CHAT } from '@/constants/chat';
 import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 
-import type { ChatRoomPage, ChatRoomSummaryResponse } from '../api/chatApi';
+import type {
+  ChatRoomPage,
+  ChatRoomSummaryResponse,
+  CursorPage,
+  MessageResponse,
+} from '../api/chatApi';
 import { chatKeys, exchangeKeys } from '../api/queryKeys';
 import { chatSocket } from '../socket/chatSocket';
 import type { UserChatEvent } from '../socket/types';
@@ -55,6 +60,22 @@ function removeRoom(data: unknown, chatRoomId: number) {
   };
 }
 
+/**
+ * 목록 미리보기의 마지막 메시지가 방에 불러온 메시지보다 새로우면 그 방 메시지를 다시 읽는다.
+ * 방 구독 이벤트를 놓쳐도(구독이 조용히 끊김 · 서버가 방으로 안 보냄) 열려 있는 방이 스스로 따라잡는다.
+ * 소켓으로 방 이벤트를 받는 동안은 방 메시지를 주기적으로 다시 읽지 않아서, 이게 없으면 다시 들어와야 보였다.
+ */
+function catchUpRoomMessages(summary: ChatRoomSummaryResponse) {
+  const latest = summary.lastMessage?.messageId;
+  if (latest === undefined) return;
+  const key = chatKeys.messages(summary.chatRoomId);
+  const loaded = queryClient.getQueryData<CursorPage<MessageResponse>>(key);
+  if (!loaded) return;
+  const newest = loaded.content.reduce((max, message) => Math.max(max, message.messageId), 0);
+  // 보고 있는 방만 바로 다시 읽고, 아니면 다음에 열 때 다시 읽게 표시만 한다
+  if (latest > newest) void queryClient.invalidateQueries({ queryKey: key, exact: true });
+}
+
 /** 필터를 건 목록. 스냅샷만으로는 받은 · 보낸 요청을 알 수 없어서 다시 읽는다 */
 const isFilteredRoomList = (queryKey: readonly unknown[]) =>
   queryKey.length === 4 &&
@@ -68,6 +89,7 @@ function applyUserEvent(event: UserChatEvent) {
       queryClient.setQueryData<RoomListData>(ALL_ROOMS_KEY, (data) =>
         upsertSummary(data, event.data),
       );
+      catchUpRoomMessages(event.data);
       void queryClient.invalidateQueries({
         predicate: ({ queryKey }) => isFilteredRoomList(queryKey),
       });
@@ -106,9 +128,12 @@ export function useChatSocketConnection() {
       void queryClient.invalidateQueries({ queryKey: exchangeKeys.all });
       void queryClient.invalidateQueries({ queryKey: exchangeKeys.appointments });
     });
-    // 백그라운드에서 돌아오면 백오프를 기다리지 않고 바로 다시 연결한다
+    // 백그라운드에서 돌아오면 백오프를 기다리지 않고 바로 다시 연결한다.
+    // 소켓이 '연결됨' 으로 남아 있어도 자는 동안 이벤트를 놓쳤을 수 있어서, 열려 있는 방 메시지는 다시 읽는다
     const appState = AppState.addEventListener('change', (state) => {
-      if (state === 'active') chatSocket.reconnectNow();
+      if (state !== 'active') return;
+      chatSocket.reconnectNow();
+      void queryClient.invalidateQueries({ queryKey: ['chat', 'messages'] });
     });
     return () => {
       offUserEvent();

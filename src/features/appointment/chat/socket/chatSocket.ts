@@ -316,11 +316,17 @@ class ChatSocket {
     });
   }
 
-  /** 같은 이벤트가 두 번 올 수 있다 (중복 구독 · 여러 session). eventId 로 거른다 */
-  private isDuplicate(eventId: string | undefined) {
+  /**
+   * 같은 이벤트가 두 번 올 수 있다 (중복 구독 · 여러 session). 받은 곳(channel) + eventId 로 거른다.
+   * 받은 곳을 함께 보는 이유: 목록(/user/queue/chat-rooms)과 방(/user/queue/chat-rooms/{id})에
+   * 같은 eventId 가 오면, 먼저 온 목록 이벤트 때문에 방 메시지가 중복으로 버려져
+   * 목록 미리보기는 바뀌는데 방 안에는 메시지가 안 뜨는 일이 생긴다.
+   */
+  private isDuplicate(channel: string, eventId: string | undefined) {
     if (!eventId) return false;
-    if (this.seenEvents.has(eventId)) return true;
-    this.seenEvents.add(eventId);
+    const key = `${channel}:${eventId}`;
+    if (this.seenEvents.has(key)) return true;
+    this.seenEvents.add(key);
     if (this.seenEvents.size > SEEN_EVENT_LIMIT) {
       const oldest = this.seenEvents.values().next().value;
       if (oldest !== undefined) this.seenEvents.delete(oldest);
@@ -330,7 +336,7 @@ class ChatSocket {
 
   private handleRoomEvent(chatRoomId: number, message: IMessage) {
     const event = parseBody<RoomEvent>(message.body);
-    if (!event?.type || this.isDuplicate(event.eventId)) return;
+    if (!event?.type || this.isDuplicate(`room-${chatRoomId}`, event.eventId)) return;
 
     if (event.type === 'MESSAGE_CREATED' && event.data.clientMessageId) {
       const pending = this.pendingSends.get(event.data.clientMessageId);
@@ -345,7 +351,7 @@ class ChatSocket {
 
   private handleUserEvent(message: IMessage) {
     const event = parseBody<UserChatEvent>(message.body);
-    if (!event?.type || this.isDuplicate(event.eventId)) return;
+    if (!event?.type || this.isDuplicate('user', event.eventId)) return;
     this.userListeners.forEach((listener) => listener(event));
   }
 

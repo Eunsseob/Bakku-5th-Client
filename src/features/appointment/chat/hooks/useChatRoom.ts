@@ -1,5 +1,5 @@
 import { type Query, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { USE_MOCK_CHAT } from '@/constants/chat';
 import { type AppointmentResponse, getAppointment } from '@/features/completion/review';
@@ -115,20 +115,37 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     })),
   });
 
+  /**
+   * 이 화면에서 내가 취소에 성공한 약속. 취소는 되돌릴 수 없으니, 취소 직후 다시 읽은 값이
+   * 아직 '확정' 으로 와도 취소된 것으로 본다 (예전엔 채팅방에 다시 들어와야 카드 · + 메뉴가 바뀌었다)
+   */
+  const [canceledIds, setCanceledIds] = useState<number[]>([]);
+  const wasCanceled = (appointmentId: number) => canceledIds.includes(appointmentId);
+
+  const current = currentQuery.data && wasCanceled(currentQuery.data.id) ? null : currentQuery.data;
+  // 확정된 약속이 없는데 버튼이 아직 [약속 취소] 면 다시 [약속 잡기] 로 (취소한 글은 다시 교환 가능)
+  const exchange =
+    exchangeQuery.data?.appointmentButton === 'CANCEL' &&
+    canceledIds.length > 0 &&
+    current?.status !== 'CONFIRMED'
+      ? { ...exchangeQuery.data, appointmentButton: 'PROPOSE' as const }
+      : exchangeQuery.data;
+
   const appointments = new Map<number, AppointmentResponse>();
   appointmentQueries.forEach((query, index) => {
-    if (query.data) appointments.set(appointmentIds[index], query.data);
+    const appointmentId = appointmentIds[index];
+    if (!query.data) return;
+    appointments.set(
+      appointmentId,
+      query.data.status === 'CONFIRMED' && wasCanceled(appointmentId)
+        ? { ...query.data, status: 'CANCELED' }
+        : query.data,
+    );
   });
 
   const serverRoom =
     roomQuery.data && messages
-      ? toChatRoomDetail({
-          room: roomQuery.data,
-          messages,
-          exchange: exchangeQuery.data,
-          current: currentQuery.data,
-          appointments,
-        })
+      ? toChatRoomDetail({ room: roomQuery.data, messages, exchange, current, appointments })
       : undefined;
 
   // 보내는 중이거나 전송에 실패한 내 메시지는 맨 아래에 둔다
@@ -220,7 +237,6 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
   }, [enabled, lastMessageId, myLastRead, chatRoomId, queryClient]);
 
   // 확정된 약속이 없어지면: 카드와 방 정보를 다시 읽고, 상대가 취소했으면 알린다
-  const current = currentQuery.data;
   const partnerId = roomQuery.data?.counterpart.userId;
   const confirmedId = current?.status === 'CONFIRMED' ? current.id : undefined;
   const confirmedRef = useRef<number | undefined>(undefined);
@@ -415,11 +431,18 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     cancel: async () => {
       if (USE_MOCK_CHAT) return store().cancel(roomId);
       if (confirmedId === undefined) throw new Error('확정된 약속을 확인할 수 없어요.');
-      await cancelAppointment(confirmedId).catch((error: unknown) => {
+      const canceledId = confirmedId;
+      const canceled = await cancelAppointment(canceledId).catch((error: unknown) => {
         // 상대가 먼저 취소했거나 교환 확인이 시작됐을 수 있어서 지금 상태를 다시 읽는다
         void refreshCards();
         throw error;
       });
+      // 다시 읽기를 기다리지 않고 바로 반영한다: 카드는 '약속 취소됨', 상단 약속 정보는 비우고, + 메뉴는 [약속 잡기]
+      setCanceledIds((ids) => [...ids, canceledId]);
+      if (canceled) queryClient.setQueryData(exchangeKeys.appointment(canceledId), canceled);
+      if (exchangeId !== undefined) {
+        queryClient.setQueryData(exchangeKeys.current(exchangeId), null);
+      }
       await refreshCards();
     },
 
