@@ -31,7 +31,6 @@ export default function RootLayout() {
   // 자동 로그인: 기기에 저장된 로그인 정보를 다 불러온 뒤에 화면을 그린다 (그 전까지 네이티브 스플래시)
   const authHydrated = useAuthHydrated();
   const ready = (loaded || !!error) && authHydrated;
-  console.log('[DBG-auth] layout', { loaded, error: !!error, authHydrated });
   const pathname = usePathname();
   // 로그인 중이면 채팅 소켓 연결 (끊기면 다시 연결)
   useChatSocketConnection();

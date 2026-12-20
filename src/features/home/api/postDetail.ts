@@ -27,6 +27,14 @@ export type PostDetailResponse = {
   createdAt: string;
 };
 
+/**
+ * 게시글 상세 캐시 키. 같은 글은 어느 화면에서 열어도 같은 캐시를 써서, 다시 들어오면 바로 보이고
+ * 뒤에서 최신으로 다시 읽는다. ['post-detail', id] 로 무효화하면 로그인 세션과 상관없이 다 지운다.
+ */
+export function postDetailKey(postId: string | number, sessionId: number) {
+  return ['post-detail', String(postId), sessionId] as const;
+}
+
 export async function getPostDetail(postId: string, signal?: AbortSignal) {
   const data = await apiData<PostDetailResponse>({
     method: 'GET',

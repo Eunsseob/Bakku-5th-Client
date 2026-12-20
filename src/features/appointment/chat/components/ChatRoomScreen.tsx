@@ -35,6 +35,7 @@ import {
   useConfirmExchange,
 } from '@/features/completion/review';
 import { EmptyState, Icon, Modal, Toast, TopNavigation } from '@/shared/components';
+import { runAsync } from '@/shared/utils/runAsync';
 
 import type { LeaveImpact } from '../api/chatApi';
 import type { AppointmentButton } from '../api/exchangeApi';
@@ -316,24 +317,24 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
     chat.sendText(text);
   };
 
-  const pickPhoto = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        orderedSelection: true,
-        selectionLimit: MAX_PHOTOS,
-        // 올리기 전에 줄이므로(uploadPostImages) 여기서는 그대로 가져온다
-        quality: 1,
-      });
-      if (result.canceled || result.assets.length === 0) return;
-      followBottom();
-      // 웹은 selectionLimit 을 지원하지 않는다
-      chat.sendImages(result.assets.slice(0, MAX_PHOTOS).map(({ uri }) => uri));
-    } catch {
-      showError();
-    }
-  };
+  const pickPhoto = () =>
+    runAsync(
+      async () => {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: true,
+          orderedSelection: true,
+          selectionLimit: MAX_PHOTOS,
+          // 올리기 전에 줄이므로(uploadPostImages) 여기서는 그대로 가져온다
+          quality: 1,
+        });
+        if (result.canceled || result.assets.length === 0) return;
+        followBottom();
+        // 웹은 selectionLimit 을 지원하지 않는다
+        chat.sendImages(result.assets.slice(0, MAX_PHOTOS).map(({ uri }) => uri));
+      },
+      { onError: showError },
+    );
 
   /** 교환 확인 결과를 카드에 반영한다. 상대가 먼저 답했으면 토스트로 알린다 */
   const applyResult = (messageId: string, { state, byPartner }: ConfirmResult) => {
@@ -424,48 +425,55 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
       return;
     }
     const turnOn = key === 'notificationOn';
-    try {
-      await chat.setNotification(turnOn);
-      setToast(turnOn ? NOTIFICATION_TOAST.on : NOTIFICATION_TOAST.off);
-    } catch {
-      showError();
-    }
+    await runAsync(
+      async () => {
+        await chat.setNotification(turnOn);
+        setToast(turnOn ? NOTIFICATION_TOAST.on : NOTIFICATION_TOAST.off);
+      },
+      { onError: showError },
+    );
   };
 
   /** BL-1 차단: 서로의 채팅이 보이지 않으니 목록으로 돌아간다 */
   const blockPartner = async () => {
     setBlockOpen(false);
-    try {
-      await chat.block();
-      router.back();
-    } catch {
-      showError();
-    }
+    await runAsync(
+      async () => {
+        await chat.block();
+        router.back();
+      },
+      { onError: showError },
+    );
   };
 
   /** A-8 확정된 약속 취소. 카드가 '약속 취소됨' 으로 바뀌고 글은 다시 교환 가능 */
   const cancelAppointment = async () => {
     setCancelOpen(false);
-    try {
-      await chat.cancel();
-      setToast({ title: '약속을 취소했어요' });
-    } catch {
-      showError();
-    }
+    await runAsync(
+      async () => {
+        await chat.cancel();
+        setToast({ title: '약속을 취소했어요' });
+      },
+      { onError: showError },
+    );
   };
 
   const leaveRoom = async () => {
     if (leaving.current) return;
     leaving.current = true;
     setLeaveOpen(false);
-    try {
-      await chat.leave();
-      router.dismissTo('/(main)/chat');
-    } catch {
-      showError();
-    } finally {
-      leaving.current = false;
-    }
+    await runAsync(
+      async () => {
+        await chat.leave();
+        router.dismissTo('/(main)/chat');
+      },
+      {
+        onError: showError,
+        onFinally: () => {
+          leaving.current = false;
+        },
+      },
+    );
   };
 
   const notificationEnabled = room.remote?.notificationEnabled ?? true;

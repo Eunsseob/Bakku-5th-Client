@@ -6,6 +6,7 @@ import { type AppointmentResponse, getAppointment } from '@/features/completion/
 import type { ConfirmResult } from '@/features/completion/review/types';
 import { uploadPostImages } from '@/features/post-create/api/createPost';
 import { useAuthStore } from '@/shared/api/useAuthStore';
+import { runAsync } from '@/shared/utils/runAsync';
 
 import {
   blockMember,
@@ -251,29 +252,34 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
   const deliver = async (item: OutboxItem) => {
     const { id, requestId, content, sessionId: senderSession } = item;
     const { remove, setFailed, setImageKeys } = useOutboxStore.getState();
-    try {
-      let command: SendChatMessageCommand;
-      if (content.type === 'text') {
-        command = { requestId, clientMessageId: id, type: 'TEXT', text: content.text };
-      } else {
-        const imageKeys = item.imageKeys ?? (await uploadPostImages(content.uris, 'CHAT'));
-        setImageKeys(id, imageKeys);
-        command = { requestId, clientMessageId: id, type: 'IMAGE', imageKeys };
-      }
-      // 사진을 올리는 사이 로그아웃했으면 다른 계정으로 보내지 않는다
-      if (useAuthStore.getState().sessionId !== senderSession) return;
-      const sent = await chatSocket.sendMessage(chatRoomId, command);
-      // 방 구독 이벤트와 같은 메시지라 messageId 로 합쳐진다
-      queryClient.setQueryData<CursorPage<MessageResponse>>(
-        chatKeys.messages(chatRoomId),
-        (page) => page && upsertMessage(page, sent),
-      );
-      remove(id);
-    } catch {
-      setFailed(id, true);
-      // 대화할 수 없는 상태로 바뀌어서 실패했을 수 있다
-      queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
-    }
+    await runAsync(
+      async () => {
+        let command: SendChatMessageCommand;
+        if (content.type === 'text') {
+          command = { requestId, clientMessageId: id, type: 'TEXT', text: content.text };
+        } else {
+          const imageKeys = item.imageKeys ?? (await uploadPostImages(content.uris, 'CHAT'));
+          setImageKeys(id, imageKeys);
+          command = { requestId, clientMessageId: id, type: 'IMAGE', imageKeys };
+        }
+        // 사진을 올리는 사이 로그아웃했으면 다른 계정으로 보내지 않는다
+        if (useAuthStore.getState().sessionId !== senderSession) return;
+        const sent = await chatSocket.sendMessage(chatRoomId, command);
+        // 방 구독 이벤트와 같은 메시지라 messageId 로 합쳐진다
+        queryClient.setQueryData<CursorPage<MessageResponse>>(
+          chatKeys.messages(chatRoomId),
+          (page) => page && upsertMessage(page, sent),
+        );
+        remove(id);
+      },
+      {
+        onError: () => {
+          setFailed(id, true);
+          // 대화할 수 없는 상태로 바뀌어서 실패했을 수 있다
+          void queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
+        },
+      },
+    );
   };
 
   /** CH-3 이전 메시지 더 보기 (cursor) */
@@ -325,14 +331,19 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     if (appointmentId === undefined || pending.has(appointmentId)) return;
     pending.add(appointmentId);
     const key = exchangeKeys.appointment(appointmentId);
-    try {
-      const result = await respond(appointmentId);
-      await queryClient.cancelQueries({ queryKey: key, exact: true });
-      if (result?.id === appointmentId) queryClient.setQueryData(key, result);
-    } finally {
-      await refreshCards();
-      pending.delete(appointmentId);
-    }
+    await runAsync(
+      async () => {
+        const result = await respond(appointmentId);
+        await queryClient.cancelQueries({ queryKey: key, exact: true });
+        if (result?.id === appointmentId) queryClient.setQueryData(key, result);
+      },
+      {
+        onFinally: async () => {
+          await refreshCards();
+          pending.delete(appointmentId);
+        },
+      },
+    );
   };
 
   return {
@@ -404,13 +415,11 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     cancel: async () => {
       if (USE_MOCK_CHAT) return store().cancel(roomId);
       if (confirmedId === undefined) throw new Error('확정된 약속을 확인할 수 없어요.');
-      try {
-        await cancelAppointment(confirmedId);
-      } catch (error) {
+      await cancelAppointment(confirmedId).catch((error: unknown) => {
         // 상대가 먼저 취소했거나 교환 확인이 시작됐을 수 있어서 지금 상태를 다시 읽는다
-        refreshCards();
+        void refreshCards();
         throw error;
-      }
+      });
       await refreshCards();
     },
 

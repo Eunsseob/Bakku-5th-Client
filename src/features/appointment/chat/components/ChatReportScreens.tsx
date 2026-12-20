@@ -12,6 +12,7 @@ import type { ApiResponse } from '@/shared/api/client';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import { reportChatRoom, type ReportReasonCode } from '../api/chatApi';
+import { runAsync } from '@/shared/utils/runAsync';
 
 // 채팅방 ⋮ → 신고하기 (RP-1). 게시글 신고와 같은 공통 신고 화면을 쓴다.
 
@@ -58,23 +59,29 @@ export function ChatReportDetailScreen({ roomId, reason }: ChatReportDetailScree
     requestInProgress.current = true;
     setSubmitting(true);
     const { sessionId } = useAuthStore.getState();
-    try {
-      await reportChatRoom(Number(roomId), REASON_CODE[reportReason], detail ?? null);
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      router.dismissTo({
-        pathname: '/chat/[id]',
-        params: { id: roomId, reportCompleted: String(Date.now()) },
-      });
-    } catch (error) {
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      Alert.alert(
-        '신고 실패',
-        reportErrorMessage(error) || '신고를 접수하지 못했어요. 다시 시도해 주세요.',
-      );
-    } finally {
-      requestInProgress.current = false;
-      setSubmitting(false);
-    }
+    await runAsync(
+      async () => {
+        await reportChatRoom(Number(roomId), REASON_CODE[reportReason], detail ?? null);
+        if (useAuthStore.getState().sessionId !== sessionId) return;
+        router.dismissTo({
+          pathname: '/chat/[id]',
+          params: { id: roomId, reportCompleted: String(Date.now()) },
+        });
+      },
+      {
+        onError: (error: unknown) => {
+          if (useAuthStore.getState().sessionId !== sessionId) return;
+          Alert.alert(
+            '신고 실패',
+            reportErrorMessage(error) || '신고를 접수하지 못했어요. 다시 시도해 주세요.',
+          );
+        },
+        onFinally: () => {
+          requestInProgress.current = false;
+          setSubmitting(false);
+        },
+      },
+    );
   };
 
   return (

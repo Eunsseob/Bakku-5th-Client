@@ -1,8 +1,9 @@
 import { useAuthStore } from '@/shared/api/useAuthStore';
+import { useNow } from '@/shared/hooks/useNow';
 import { BottomSheet, Chip, EmptyState, Fab, ListItem, TopNavigation } from '@/shared/components';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { AxiosError, isAxiosError } from 'axios';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import type { IconProps } from 'phosphor-react-native';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
@@ -71,14 +72,6 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
   };
   const [regionSheetVisible, setRegionSheetVisible] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
-  const [now, setNow] = useState(Date.now);
-  useFocusEffect(
-    useCallback(() => {
-      setNow(Date.now());
-      const timer = setInterval(() => setNow(Date.now()), 1000);
-      return () => clearInterval(timer);
-    }, []),
-  );
   const [query, setQuery] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [searchFilter, setSearchFilter] = useState<(typeof searchFilters)[number]['label']>('전체');
@@ -144,6 +137,8 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
       (searchFilter !== '지금 교환' || post.nowExchange) &&
       (searchFilter !== '일반 교환' || !post.nowExchange),
   );
+  // 'n분 전' · '곧 만료'. 분 단위라 30초마다만 맞춘다 (예전엔 1초마다 홈 전체를 다시 그렸다)
+  const now = useNow();
   const searchHasNoResults =
     isSearching &&
     !invalidKeyword &&

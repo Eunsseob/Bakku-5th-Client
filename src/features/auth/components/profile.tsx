@@ -29,6 +29,7 @@ import {
 import { completeSignupFromDraft } from '../utils/completeSignupFromDraft';
 import { enterMainAfterAuth } from '../utils/enterMainAfterAuth';
 import { requestNotificationPermission } from '../utils/requestNotificationPermission';
+import { runAsync } from '@/shared/utils/runAsync';
 
 type ProfileProps = { onBack?: () => void };
 type NicknameCheck = { nickname: string } & (
@@ -62,17 +63,26 @@ export default function Profile({ onBack }: ProfileProps) {
     if (submitting.current) return;
     submitting.current = true;
     setIsSubmitting(true);
-    try {
-      await completeSignupFromDraft();
-      const allowed = await requestNotificationPermission();
-      useSignupStore.getState().setNotificationsEnabled(allowed);
-      enterMainAfterAuth();
-    } catch (error) {
-      Alert.alert('가입 완료 실패', error instanceof Error ? error.message : '다시 시도해 주세요.');
-    } finally {
-      submitting.current = false;
-      setIsSubmitting(false);
-    }
+    await runAsync(
+      async () => {
+        await completeSignupFromDraft();
+        const allowed = await requestNotificationPermission();
+        useSignupStore.getState().setNotificationsEnabled(allowed);
+        enterMainAfterAuth();
+      },
+      {
+        onError: (error: unknown) => {
+          Alert.alert(
+            '가입 완료 실패',
+            error instanceof Error ? error.message : '다시 시도해 주세요.',
+          );
+        },
+        onFinally: () => {
+          submitting.current = false;
+          setIsSubmitting(false);
+        },
+      },
+    );
   }, []);
 
   const handleContinue = () => {
@@ -99,28 +109,33 @@ export default function Profile({ onBack }: ProfileProps) {
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      try {
-        const result = await checkNicknameAvailability(nickname, controller.signal);
-        if (controller.signal.aborted) return;
-        setNicknameCheck(
-          result.available
-            ? { nickname, status: 'available' }
-            : {
-                nickname,
-                status: 'unavailable',
-                message: nicknameUnavailableMessage(result.reason),
-              },
-        );
-        if (pendingContinue.current) {
-          pendingContinue.current = false;
-          if (result.available) void finishSignup();
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          pendingContinue.current = false;
-          setNicknameCheck({ nickname, status: 'failed', message: nicknameCheckError(error) });
-        }
-      }
+      await runAsync(
+        async () => {
+          const result = await checkNicknameAvailability(nickname, controller.signal);
+          if (controller.signal.aborted) return;
+          setNicknameCheck(
+            result.available
+              ? { nickname, status: 'available' }
+              : {
+                  nickname,
+                  status: 'unavailable',
+                  message: nicknameUnavailableMessage(result.reason),
+                },
+          );
+          if (pendingContinue.current) {
+            pendingContinue.current = false;
+            if (result.available) void finishSignup();
+          }
+        },
+        {
+          onError: (error: unknown) => {
+            if (!controller.signal.aborted) {
+              pendingContinue.current = false;
+              setNicknameCheck({ nickname, status: 'failed', message: nicknameCheckError(error) });
+            }
+          },
+        },
+      );
     }, 500);
 
     return () => {

@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { postImageSource } from '../api/postDetail';
 import { useSubmitExchange } from '../hooks/useSubmitExchange';
+import { runAsync } from '@/shared/utils/runAsync';
 
 const conditions = ['미개봉', '개봉'] as const;
 
@@ -104,30 +105,37 @@ export function PostRequestScreen({
     saving.current = true;
     setIsSaving(true);
     const { sessionId } = useAuthStore.getState();
-    try {
-      const newPhotos = photos.filter((photo) => !existingImages.has(photo));
-      const uploaded = newPhotos.length ? await uploadPostImages(newPhotos, 'EXCHANGE') : [];
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      let uploadedIndex = 0;
-      await updateNewItem(current.exchangeId, {
-        imageKeys: photos.map((photo) =>
-          existingImages.has(photo) ? photo : uploaded[uploadedIndex++],
-        ),
-        name: name.trim(),
-        opened,
-        description: description.trim() || null,
-      });
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      void queryClient.invalidateQueries({ queryKey: exchangeKeys.all });
-      void queryClient.invalidateQueries({ queryKey: chatKeys.all });
-      current.onSaved();
-    } catch (error) {
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      Alert.alert('수정 실패', editErrorMessage(error));
-    } finally {
-      saving.current = false;
-      setIsSaving(false);
-    }
+    await runAsync(
+      async () => {
+        const newPhotos = photos.filter((photo) => !existingImages.has(photo));
+        const uploaded = newPhotos.length ? await uploadPostImages(newPhotos, 'EXCHANGE') : [];
+        if (useAuthStore.getState().sessionId !== sessionId) return;
+        // 새 사진은 올린 순서(newPhotos)대로 키를 받는다
+        const uploadedIndex = new Map(newPhotos.map((photo, index) => [photo, index]));
+        await updateNewItem(current.exchangeId, {
+          imageKeys: photos.map((photo) =>
+            existingImages.has(photo) ? photo : uploaded[uploadedIndex.get(photo) ?? -1],
+          ),
+          name: name.trim(),
+          opened,
+          description: description.trim() || null,
+        });
+        if (useAuthStore.getState().sessionId !== sessionId) return;
+        void queryClient.invalidateQueries({ queryKey: exchangeKeys.all });
+        void queryClient.invalidateQueries({ queryKey: chatKeys.all });
+        current.onSaved();
+      },
+      {
+        onError: (error: unknown) => {
+          if (useAuthStore.getState().sessionId !== sessionId) return;
+          Alert.alert('수정 실패', editErrorMessage(error));
+        },
+        onFinally: () => {
+          saving.current = false;
+          setIsSaving(false);
+        },
+      },
+    );
   };
 
   const submit = () => {

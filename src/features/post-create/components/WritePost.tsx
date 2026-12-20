@@ -8,12 +8,14 @@ import { useExchangeStore } from '@/features/home/store/useExchangeStore';
 import { homePostsKey } from '@/features/home/api/homePosts';
 import {
   getPostDetail,
+  postDetailKey,
   postEditLockedMessage,
   postImageSource,
   type PostDetailResponse,
 } from '@/features/home/api/postDetail';
 import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/api/useAuthStore';
+import { runAsync } from '@/shared/utils/runAsync';
 import { useToastMessage } from '@/features/mypage/hooks/useToastMessage';
 import { Modal } from '@/shared/components/display/Modal';
 import {
@@ -138,95 +140,93 @@ export default function WritePost({
 
     submitting.current = true;
     setIsSubmitting(true);
-    try {
-      const newPhotos = photos.filter((photo) => !existingImages.has(photo));
-      const photoFingerprint = JSON.stringify(newPhotos);
-      if (
-        uploadedImages.current?.photos !== photoFingerprint ||
-        uploadedImages.current.sessionId !== sessionId
-      ) {
-        let keys: string[] = [];
-        if (newPhotos.length) {
-          setIsUploadingPhotos(true);
-          try {
-            keys = await uploadPostImages(newPhotos);
-          } catch (error) {
-            const status = isAxiosError(error) ? error.response?.status : undefined;
-            if (error instanceof PostImageValidationError || status === 413 || status === 415) {
-              setToast('올릴 수 없는 사진이에요');
-              return;
-            }
-            throw error;
-          } finally {
-            setIsUploadingPhotos(false);
+    // try 는 runAsync 안에 둔다 (React Compiler 가 이 화면을 최적화하도록). 동작은 같다
+    await runAsync(
+      async () => {
+        const newPhotos = photos.filter((photo) => !existingImages.has(photo));
+        const photoFingerprint = JSON.stringify(newPhotos);
+        if (
+          uploadedImages.current?.photos !== photoFingerprint ||
+          uploadedImages.current.sessionId !== sessionId
+        ) {
+          let keys: string[] | null = [];
+          if (newPhotos.length) {
+            setIsUploadingPhotos(true);
+            keys = await uploadPostImages(newPhotos)
+              .catch((error: unknown) => {
+                const status = isAxiosError(error) ? error.response?.status : undefined;
+                if (error instanceof PostImageValidationError || status === 413 || status === 415) {
+                  setToast('올릴 수 없는 사진이에요');
+                  return null;
+                }
+                throw error;
+              })
+              .finally(() => setIsUploadingPhotos(false));
           }
+          if (!keys) return;
+          uploadedImages.current = { sessionId, photos: photoFingerprint, keys };
         }
-        uploadedImages.current = { sessionId, photos: photoFingerprint, keys };
-      }
-      if (useAuthStore.getState().sessionId !== sessionId)
-        throw new Error('로그인을 다시 확인해 주세요.');
-      const uploadedKeys = uploadedImages.current.keys;
-      let uploadedIndex = 0;
-      const fields: UpdatePostBody = {
-        imageKeys: photos.map((photo) =>
-          existingImages.has(photo) ? photo : uploadedKeys[uploadedIndex++],
-        ),
-        title: postTitle,
-        category: postCategories[category],
-        opened: conditions.includes('개봉'),
-        tags,
-        description: description.trim() || null,
-        wantedItem: anyItem ? null : wanted.trim(),
-        place: {
-          lat: locationPoint.latitude,
-          lng: locationPoint.longitude,
-          name: location.trim(),
-          regionName,
-          memo: memo || null,
-        },
-      };
-      if (originalPost) {
-        const originalFields = {
-          imageKeys: originalPost.images.map(({ key }) => key),
-          title: originalPost.title.trim(),
-          category: originalPost.category,
-          opened: originalPost.opened,
-          tags: originalPost.tags ?? [],
-          description: originalPost.description?.trim() || null,
-          wantedItem: originalPost.wantedItem?.trim() || null,
-          place: {
-            lat: originalPost.place.lat,
-            lng: originalPost.place.lng,
-            name: originalPost.place.name.trim(),
-            regionName: originalPost.place.regionName,
-            memo: originalPost.place.memo?.trim() || null,
-          },
-        };
-        const postId = String(originalPost.id);
-        const detailKey = ['post-detail', postId];
-        const latest = await getPostDetail(postId);
         if (useAuthStore.getState().sessionId !== sessionId)
           throw new Error('로그인을 다시 확인해 주세요.');
-        const showLocked = (current: PostDetailResponse) => {
-          queryClient.setQueriesData(
-            { queryKey: detailKey, predicate: ({ queryKey }) => queryKey[3] === sessionId },
-            current,
-          );
-          Alert.alert('교환글 수정', postEditLockedMessage, [
-            { text: '확인', onPress: () => returnToDetail(originalPost.id) },
-          ]);
+        const uploadedKeys = uploadedImages.current.keys;
+        // 새 사진은 올린 순서(newPhotos)대로 키를 받는다
+        const uploadedIndex = new Map(newPhotos.map((photo, index) => [photo, index]));
+        const fields: UpdatePostBody = {
+          imageKeys: photos.map((photo) =>
+            existingImages.has(photo) ? photo : uploadedKeys[uploadedIndex.get(photo) ?? -1],
+          ),
+          title: postTitle,
+          category: postCategories[category],
+          opened: conditions.includes('개봉'),
+          tags,
+          description: description.trim() || null,
+          wantedItem: anyItem ? null : wanted.trim(),
+          place: {
+            lat: locationPoint.latitude,
+            lng: locationPoint.longitude,
+            name: location.trim(),
+            regionName,
+            memo: memo || null,
+          },
         };
-        if (!latest.isMine) throw new Error('작성자만 게시글을 수정할 수 있어요.');
-        if (latest.status !== 'AVAILABLE') {
-          showLocked(latest);
-          return;
-        }
-        if (JSON.stringify(fields) === JSON.stringify(originalFields)) {
-          returnToDetail(originalPost.id);
-          return;
-        }
-        try {
-          await updatePost(
+        if (originalPost) {
+          const originalFields = {
+            imageKeys: originalPost.images.map(({ key }) => key),
+            title: originalPost.title.trim(),
+            category: originalPost.category,
+            opened: originalPost.opened,
+            tags: originalPost.tags ?? [],
+            description: originalPost.description?.trim() || null,
+            wantedItem: originalPost.wantedItem?.trim() || null,
+            place: {
+              lat: originalPost.place.lat,
+              lng: originalPost.place.lng,
+              name: originalPost.place.name.trim(),
+              regionName: originalPost.place.regionName,
+              memo: originalPost.place.memo?.trim() || null,
+            },
+          };
+          const postId = String(originalPost.id);
+          const detailKey = postDetailKey(postId, sessionId);
+          const latest = await getPostDetail(postId);
+          if (useAuthStore.getState().sessionId !== sessionId)
+            throw new Error('로그인을 다시 확인해 주세요.');
+          const showLocked = (current: PostDetailResponse) => {
+            queryClient.setQueryData(detailKey, current);
+            Alert.alert('교환글 수정', postEditLockedMessage, [
+              { text: '확인', onPress: () => returnToDetail(originalPost.id) },
+            ]);
+          };
+          if (!latest.isMine) throw new Error('작성자만 게시글을 수정할 수 있어요.');
+          if (latest.status !== 'AVAILABLE') {
+            showLocked(latest);
+            return;
+          }
+          if (JSON.stringify(fields) === JSON.stringify(originalFields)) {
+            returnToDetail(originalPost.id);
+            return;
+          }
+          const updated = await updatePost(
             originalPost.id,
             chatEdit
               ? {
@@ -239,63 +239,67 @@ export default function WritePost({
                   place: latest.place,
                 }
               : fields,
+          ).then(
+            () => true,
+            async (error: unknown) => {
+              const current = await getPostDetail(postId).catch(() => null);
+              if (
+                current &&
+                current.status !== 'AVAILABLE' &&
+                useAuthStore.getState().sessionId === sessionId
+              ) {
+                showLocked(current);
+                return false;
+              }
+              throw error;
+            },
           );
-        } catch (error) {
-          const current = await getPostDetail(postId).catch(() => null);
-          if (
-            current &&
-            current.status !== 'AVAILABLE' &&
-            useAuthStore.getState().sessionId === sessionId
-          ) {
-            showLocked(current);
-            return;
-          }
-          throw error;
+          if (!updated) return;
+          if (useAuthStore.getState().sessionId !== sessionId) return;
+          await queryClient.invalidateQueries({ queryKey: detailKey });
+          void queryClient.invalidateQueries({ queryKey: homePostsKey });
+          returnToDetail(originalPost.id);
+          return;
         }
-        if (useAuthStore.getState().sessionId !== sessionId) return;
-        await queryClient.invalidateQueries({
-          queryKey: detailKey,
-          predicate: ({ queryKey }) => queryKey[3] === sessionId,
-        });
+        const body: CreatePostBody = { ...fields, nowExchangeMinutes: onsite ? minutes : null };
+        const fingerprint = JSON.stringify(body);
+        if (publishAttempt.current?.body !== fingerprint) {
+          publishAttempt.current = { body: fingerprint, key: uuid.v4() };
+        }
+        const id = await createPost(body, publishAttempt.current.key);
         void queryClient.invalidateQueries({ queryKey: homePostsKey });
-        returnToDetail(originalPost.id);
-        return;
-      }
-      const body: CreatePostBody = { ...fields, nowExchangeMinutes: onsite ? minutes : null };
-      const fingerprint = JSON.stringify(body);
-      if (publishAttempt.current?.body !== fingerprint) {
-        publishAttempt.current = { body: fingerprint, key: uuid.v4() };
-      }
-      const id = await createPost(body, publishAttempt.current.key);
-      void queryClient.invalidateQueries({ queryKey: homePostsKey });
-      addPost({
-        id,
-        isMine: true,
-        title: body.title,
-        category,
-        wanted: anyItem ? '상관없음' : wanted.trim(),
-        photos,
-        tags,
-        condition: conditions,
-        location,
-        locationDetail,
-        locationPoint,
-        onsite,
-        remaining: onsite ? minutes : 0,
-        minutes: 0,
-        distance: 0,
-        description: description.trim(),
-      });
-      router.replace({ pathname: '/post/[id]', params: { id: String(id) } });
-    } catch (error) {
-      Alert.alert(
-        editing ? '교환글 수정 실패' : '교환글 작성 실패',
-        postSubmitError(error, editing),
-      );
-    } finally {
-      submitting.current = false;
-      setIsSubmitting(false);
-    }
+        addPost({
+          id,
+          isMine: true,
+          title: body.title,
+          category,
+          wanted: anyItem ? '상관없음' : wanted.trim(),
+          photos,
+          tags,
+          condition: conditions,
+          location,
+          locationDetail,
+          locationPoint,
+          onsite,
+          remaining: onsite ? minutes : 0,
+          minutes: 0,
+          distance: 0,
+          description: description.trim(),
+        });
+        router.replace({ pathname: '/post/[id]', params: { id: String(id) } });
+      },
+      {
+        onError: (error) =>
+          Alert.alert(
+            editing ? '교환글 수정 실패' : '교환글 작성 실패',
+            postSubmitError(error, editing),
+          ),
+        onFinally: () => {
+          submitting.current = false;
+          setIsSubmitting(false);
+        },
+      },
+    );
   };
   const renderStep = () => {
     if (step === 1 || step === 2) {

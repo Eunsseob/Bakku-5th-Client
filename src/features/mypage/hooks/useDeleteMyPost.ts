@@ -12,6 +12,7 @@ import { useExchangeStore } from '@/features/home/store/useExchangeStore';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import { mypageKeys } from '../api/queryKeys';
+import { runAsync } from '@/shared/utils/runAsync';
 
 type Target = { id: number; requestCount: number };
 
@@ -28,20 +29,26 @@ export function useDeleteMyPost(notify: (message: string) => void) {
     if (busy.current) return;
     busy.current = true;
     const { sessionId } = useAuthStore.getState();
-    try {
-      const latest = await getPostDetail(String(postId));
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      if (!latest.isMine || latest.status !== 'AVAILABLE') {
-        notify(postDeleteLockedMessage);
-        void queryClient.invalidateQueries({ queryKey: mypageKeys.posts });
-        return;
-      }
-      setTarget({ id: postId, requestCount: latest.requestCount });
-    } catch (error) {
-      if (useAuthStore.getState().sessionId === sessionId) notify(postDeleteError(error));
-    } finally {
-      busy.current = false;
-    }
+    await runAsync(
+      async () => {
+        const latest = await getPostDetail(String(postId));
+        if (useAuthStore.getState().sessionId !== sessionId) return;
+        if (!latest.isMine || latest.status !== 'AVAILABLE') {
+          notify(postDeleteLockedMessage);
+          void queryClient.invalidateQueries({ queryKey: mypageKeys.posts });
+          return;
+        }
+        setTarget({ id: postId, requestCount: latest.requestCount });
+      },
+      {
+        onError: (error: unknown) => {
+          if (useAuthStore.getState().sessionId === sessionId) notify(postDeleteError(error));
+        },
+        onFinally: () => {
+          busy.current = false;
+        },
+      },
+    );
   };
 
   const confirm = async () => {
@@ -50,17 +57,23 @@ export function useDeleteMyPost(notify: (message: string) => void) {
     const { id } = target;
     const { sessionId } = useAuthStore.getState();
     setTarget(null);
-    try {
-      await deletePost(String(id));
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      useExchangeStore.getState().removeOwnPost(id);
-      void queryClient.invalidateQueries({ queryKey: mypageKeys.posts });
-      void queryClient.invalidateQueries({ queryKey: homePostsKey });
-    } catch (error) {
-      if (useAuthStore.getState().sessionId === sessionId) notify(postDeleteError(error));
-    } finally {
-      busy.current = false;
-    }
+    await runAsync(
+      async () => {
+        await deletePost(String(id));
+        if (useAuthStore.getState().sessionId !== sessionId) return;
+        useExchangeStore.getState().removeOwnPost(id);
+        void queryClient.invalidateQueries({ queryKey: mypageKeys.posts });
+        void queryClient.invalidateQueries({ queryKey: homePostsKey });
+      },
+      {
+        onError: (error: unknown) => {
+          if (useAuthStore.getState().sessionId === sessionId) notify(postDeleteError(error));
+        },
+        onFinally: () => {
+          busy.current = false;
+        },
+      },
+    );
   };
 
   return { target, ask, confirm, cancel: () => setTarget(null) };

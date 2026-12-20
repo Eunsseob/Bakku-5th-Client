@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { completeSignupFromDraft } from '../utils/completeSignupFromDraft';
+import { runAsync } from '@/shared/utils/runAsync';
 
 const font = { fontFamily: 'Pretendard', includeFontPadding: false };
 
@@ -27,15 +28,24 @@ export default function Wishlist() {
     submitting.current = true;
     setIsSubmitting(true);
     Keyboard.dismiss();
-    try {
-      await completeSignupFromDraft();
-      router.replace('/(auth)/welcome');
-    } catch (error) {
-      Alert.alert('가입 완료 실패', error instanceof Error ? error.message : '다시 시도해 주세요.');
-    } finally {
-      submitting.current = false;
-      setIsSubmitting(false);
-    }
+    await runAsync(
+      async () => {
+        await completeSignupFromDraft();
+        router.replace('/(auth)/welcome');
+      },
+      {
+        onError: (error: unknown) => {
+          Alert.alert(
+            '가입 완료 실패',
+            error instanceof Error ? error.message : '다시 시도해 주세요.',
+          );
+        },
+        onFinally: () => {
+          submitting.current = false;
+          setIsSubmitting(false);
+        },
+      },
+    );
   };
 
   return (

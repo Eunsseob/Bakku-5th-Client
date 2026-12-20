@@ -10,6 +10,9 @@ import {
   TopNavigation,
 } from '@/shared/components';
 import { InteractionLayer } from '@/shared/components/decoration/InteractionLayer';
+import { useNow } from '@/shared/hooks/useNow';
+import { runAsync } from '@/shared/utils/runAsync';
+import { isAxiosError } from 'axios';
 import { type InfiniteData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
@@ -19,7 +22,7 @@ import { ListBulletsIcon } from 'phosphor-react-native/src/icons/ListBullets';
 import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple';
 import { SirenIcon } from 'phosphor-react-native/src/icons/Siren';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -39,6 +42,7 @@ import {
   postDeleteLockedMessage,
   postDetailError,
   postEditLockedMessage,
+  postDetailKey,
   postImageSource,
 } from '../api/postDetail';
 import { homePostsKey, type HomePostsPage } from '../api/homePosts';
@@ -105,14 +109,15 @@ export default function PostDetail() {
   const isChatPreview = fromChat === '1';
   const accessToken = useAuthStore((state) => state.accessToken);
   const sessionId = useAuthStore((state) => state.sessionId);
-  const queryInstance = useId();
   const queryClient = useQueryClient();
-  const detailKey = ['post-detail', id, queryInstance, sessionId] as const;
+  const detailKey = postDetailKey(id, sessionId);
   const validId = typeof id === 'string' && /^[1-9]\d*$/.test(id);
+  // 같은 글은 캐시를 같이 쓴다. 다시 들어오면 받아 둔 내용을 바로 보여주고, 뒤에서 최신으로 다시 읽는다
   const detail = useQuery({
     queryKey: detailKey,
     queryFn: ({ signal }) => getPostDetail(id, signal),
     enabled: validId && !!accessToken,
+    staleTime: 0,
     retry: false,
   });
   const insets = useSafeAreaInsets();
@@ -127,7 +132,6 @@ export default function PostDetail() {
   const [deletePhase, setDeletePhase] = useState<'closing' | 'confirming' | null>(null);
   const deleteInProgress = useRef<'closing' | 'confirming' | 'deleting' | null>(null);
   const deleteBusy = deletePhase !== null;
-  const [now, setNow] = useState(Date.now);
   const showReportToast = !!detail.data && !!reportCompleted && reportCompleted !== dismissedReport;
   useEffect(() => {
     if (!showReportToast) return;
@@ -143,23 +147,22 @@ export default function PostDetail() {
       .map(({ url }) => postImageSource(url, accessToken))
       .filter((source) => source !== null);
   }, [images, accessToken]);
-  const createdAt = detail.data?.createdAt;
-  const remainingMs = Date.parse(detail.data?.nowExchangeEndsAt ?? '') - now;
-  const needsFastClock =
-    (createdAt !== undefined && now - Date.parse(createdAt) < 60_000) || remainingMs > 0;
-  useEffect(() => {
-    if (!createdAt) return;
-    const timer = setInterval(() => setNow(Date.now()), needsFastClock ? 1000 : 15_000);
-    return () => clearInterval(timer);
-  }, [createdAt, needsFastClock]);
+  // 'n분 전' · 지금교환 남은 시간(분 단위). 30초마다 맞춘다
+  const endsAt = Date.parse(detail.data?.nowExchangeEndsAt ?? '');
+  const now = useNow();
+  const remainingMs = endsAt - now;
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(main)/home');
   };
 
   const isLoadingDetail = Boolean(accessToken) && validId && detail.isPending;
+  // 캐시로 먼저 보여준 글이 다시 읽어 보니 지워졌거나(404) 볼 수 없으면 캐시 대신 안내를 띄운다.
+  // 그 밖의 실패(네트워크 등)는 받아 둔 내용을 그대로 둔다
+  const errorStatus = isAxiosError(detail.error) ? detail.error.response?.status : undefined;
+  const detailGone = errorStatus === 401 || errorStatus === 403 || errorStatus === 404;
 
-  if (!accessToken || !validId || !detail.data)
+  if (!accessToken || !validId || !detail.data || detailGone)
     return (
       <View
         className="flex-1 items-center justify-center gap-6 bg-white px-4"
@@ -217,42 +220,45 @@ export default function PostDetail() {
     if (deleteInProgress.current !== 'confirming') return;
     deleteInProgress.current = 'deleting';
     const sameSession = () => useAuthStore.getState().sessionId === sessionId;
-    try {
-      if (!sameSession()) return;
-      const latest = await getPostDetail(id);
-      if (!sameSession()) return;
-      queryClient.setQueryData(detailKey, latest);
-      if (!latest.isMine || latest.status !== 'AVAILABLE') {
-        Alert.alert('교환글 삭제', postDeleteLockedMessage);
-        return;
-      }
-      await deletePost(id);
-      if (!sameSession()) return;
-      const listKey = [...homePostsKey, sessionId];
-      await queryClient.cancelQueries({ queryKey: listKey });
-      if (!sameSession()) return;
-      queryClient.setQueriesData<InfiniteData<HomePostsPage>>(
-        { queryKey: listKey },
-        (cached) =>
-          cached && {
-            ...cached,
-            pages: cached.pages.map((page) => ({
-              ...page,
-              content: page.content.filter((post) => post.id !== response.id),
-            })),
-          },
-      );
-      useExchangeStore.getState().removeOwnPost(response.id);
-      void queryClient.invalidateQueries({ queryKey: listKey });
-      goBack();
-    } catch (error) {
-      if (sameSession()) {
-        Alert.alert('교환글 삭제 실패', postDeleteError(error));
-        void detail.refetch();
-      }
-    } finally {
-      resetDelete();
-    }
+    await runAsync(
+      async () => {
+        if (!sameSession()) return;
+        const latest = await getPostDetail(id);
+        if (!sameSession()) return;
+        queryClient.setQueryData(detailKey, latest);
+        if (!latest.isMine || latest.status !== 'AVAILABLE') {
+          Alert.alert('교환글 삭제', postDeleteLockedMessage);
+          return;
+        }
+        await deletePost(id);
+        if (!sameSession()) return;
+        const listKey = [...homePostsKey, sessionId];
+        await queryClient.cancelQueries({ queryKey: listKey });
+        if (!sameSession()) return;
+        queryClient.setQueriesData<InfiniteData<HomePostsPage>>(
+          { queryKey: listKey },
+          (cached) =>
+            cached && {
+              ...cached,
+              pages: cached.pages.map((page) => ({
+                ...page,
+                content: page.content.filter((post) => post.id !== response.id),
+              })),
+            },
+        );
+        useExchangeStore.getState().removeOwnPost(response.id);
+        void queryClient.invalidateQueries({ queryKey: listKey });
+        goBack();
+      },
+      {
+        onError: (error) => {
+          if (!sameSession()) return;
+          Alert.alert('교환글 삭제 실패', postDeleteError(error));
+          void detail.refetch();
+        },
+        onFinally: resetDelete,
+      },
+    );
   };
   const age = timeAgo(response.createdAt, now);
   const post = {

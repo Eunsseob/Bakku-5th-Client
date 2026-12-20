@@ -8,6 +8,7 @@ import { ActivityIndicator, FlatList, Platform, Pressable, Text, View } from 're
 
 import { postDeleteLockedMessage, postEditLockedMessage } from '@/features/home/api/postDetail';
 import { BottomSheet, Button, EmptyState, Modal, TopNavigation } from '@/shared/components';
+import { useNow } from '@/shared/hooks/useNow';
 
 import {
   getMyPostCounts,
@@ -33,8 +34,6 @@ const TABS: { status: MyPostStatus; label: string; count: keyof MyPostCounts }[]
   { status: 'RESERVED', label: '예약중', count: 'reserved' },
   { status: 'COMPLETED', label: '교환완료', count: 'completed' },
 ];
-
-const NOW_INTERVAL_MS = 30_000;
 
 /** Tab Menu: 3칸(114), 선택된 칸은 아래 2px accent/boldest. 주석(G-02-1)대로 개수를 붙인다 (예: 교환가능 3) */
 function TabMenu({
@@ -73,7 +72,6 @@ export function MyPostsScreen() {
   const [toast, setToast] = useToastMessage();
   const [tab, setTab] = useState<MyPostStatus>('AVAILABLE');
   const [menuPost, setMenuPost] = useState<MyPostResponse | null>(null);
-  const [now, setNow] = useState(Date.now);
   const deletion = useDeleteMyPost(setToast);
   /** iOS: 시트가 다 닫힌 뒤에 삭제를 물어볼 글 */
   const pendingDeleteId = useRef<number | null>(null);
@@ -90,13 +88,10 @@ export function MyPostsScreen() {
         : undefined,
   });
 
-  // 글을 수정하거나 교환하고 돌아오면 다시 읽는다. 시간(n분 전 · 곧 만료)도 계속 맞춘다
+  // 글을 수정하거나 교환하고 돌아오면 다시 읽는다
   useFocusEffect(
     useCallback(() => {
       void queryClient.invalidateQueries({ queryKey: mypageKeys.posts }, { cancelRefetch: false });
-      setNow(Date.now());
-      const timer = setInterval(() => setNow(Date.now()), NOW_INTERVAL_MS);
-      return () => clearInterval(timer);
     }, [queryClient]),
   );
 
@@ -117,6 +112,8 @@ export function MyPostsScreen() {
       posts.data?.pages.flatMap((page) => page.content).map((post) => [post.id, post]),
     ).values(),
   ];
+  // 시간(n분 전 · 곧 만료). 30초마다 맞춘다
+  const now = useNow();
   const closeMenu = () => setMenuPost(null);
 
   const editPost = (post: MyPostResponse) => {

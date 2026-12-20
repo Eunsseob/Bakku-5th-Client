@@ -170,32 +170,29 @@ export function NotificationsScreen() {
   const open = async (item: NotificationResponse) => {
     if (opening.current) return;
     opening.current = true;
-    try {
-      if (!item.read && !allRead.current) {
-        try {
-          await readNotification(item.notificationId);
-        } catch (error) {
-          // 30일 지나 지워졌거나 남의 알림이면 목록을 새로 읽고 이동하지 않는다
-          const code = isAxiosError<{ code?: string }>(error)
-            ? error.response?.data?.code
-            : undefined;
-          if (code === 'NOTIFICATION_001') {
-            void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
-            return;
-          }
-          // 그 밖의 실패는 읽음 처리만 못 한 것이라 그대로 이동한다
-        }
-        void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
+    if (!item.read && !allRead.current) {
+      const gone = await readNotification(item.notificationId).then(
+        () => false,
+        // 30일 지나 지워졌거나 남의 알림이면 목록을 새로 읽고 이동하지 않는다.
+        // 그 밖의 실패는 읽음 처리만 못 한 것이라 그대로 이동한다
+        (error: unknown) =>
+          isAxiosError<{ code?: string }>(error) &&
+          error.response?.data?.code === 'NOTIFICATION_001',
+      );
+      if (gone) {
+        opening.current = false;
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+        return;
       }
-      if (!item.read) {
-        queryClient.setQueryData<NotificationPages>(notificationKeys.list, (old) =>
-          markRead(old, item.notificationId),
-        );
-      }
-      openNotificationTarget(item.target);
-    } finally {
-      opening.current = false;
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
     }
+    if (!item.read) {
+      queryClient.setQueryData<NotificationPages>(notificationKeys.list, (old) =>
+        markRead(old, item.notificationId),
+      );
+    }
+    opening.current = false;
+    openNotificationTarget(item.target);
   };
 
   const refresh = () => {

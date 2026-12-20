@@ -20,6 +20,7 @@ import {
   SelectionCard,
 } from './SelectableCards';
 import { SheetMenu } from './SheetMenu';
+import { runAsync } from '@/shared/utils/runAsync';
 
 // E-4-1 교환 약속 잡기: 날짜 선택 · 시간 · 장소 · 교환할 굿즈 → [약속 제안하기] (A-1 약속 제안)
 // [약속 제안하기] 는 항상 누를 수 있고, 빠진 칸을 모두 안내한 뒤 가장 위 칸으로 스크롤한다.
@@ -184,15 +185,21 @@ export function AppointmentScreen({ roomId }: { roomId: string }) {
     }
 
     setBusy(true);
-    try {
-      // 채팅방에 약속 제안 카드(E-5)가 생기고 돌아간다
-      await chat.propose({ isNow, meetAt, place, itemIds });
-      router.back();
-    } catch {
-      setToast('잠시 후 다시 시도해 주세요');
-    } finally {
-      setBusy(false);
-    }
+    await runAsync(
+      async () => {
+        // 채팅방에 약속 제안 카드(E-5)가 생기고 돌아간다
+        await chat.propose({ isNow, meetAt, place, itemIds });
+        router.back();
+      },
+      {
+        onError: () => {
+          setToast('잠시 후 다시 시도해 주세요');
+        },
+        onFinally: () => {
+          setBusy(false);
+        },
+      },
+    );
   };
 
   const section = (field: Field, gap: string, children: ReactNode) => (
