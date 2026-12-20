@@ -173,7 +173,6 @@ export default function ExchangeGoods(props: ExchangeGoodsProps) {
               <View key={uri} style={{ width: 64, height: 64, flexShrink: 0 }}>
                 <Thumbnail
                   source={props.getPhotoSource ? props.getPhotoSource(uri) : uri}
-                  cachePolicy={props.editing ? 'none' : undefined}
                   size={64}
                   cornerStyle="curved"
                   className="!rounded-xl !border-[#000A4715]"

@@ -1,16 +1,11 @@
 import { semantic } from '@/design-tokens';
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-  type InfiniteData,
-} from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { router } from 'expo-router';
 import { ArrowsClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowsClockwise';
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { ChatCircleIcon } from 'phosphor-react-native/src/icons/ChatCircle';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,8 +25,9 @@ import { notificationKeys } from '../api/queryKeys';
 import { openNotificationTarget } from '../utils/openNotificationTarget';
 
 // 알림 (2815:60023) · 알림 아이템 (3034:45763) · 알림 목록 화면 규칙 (3202:39132)
-// 최신순 20개씩. 안 읽은 알림은 강조하고, 누르면 읽음 처리(NT-3)한 뒤 target 화면으로 간다.
-// [모두 읽음] 은 NT-4. 0건이면 "아직 받은 알림이 없어요". 알림은 30일 동안 보관된다 (서버).
+// 최신순 20개씩. 화면에 들어오면 첫 목록을 받은 뒤 전부 읽음 처리(NT-4)한다.
+// 보고 있는 동안은 새 알림 강조를 남겨 두고, 화면을 나가면 목록 캐시도 읽음으로 바꾼다.
+// 누르면 target 화면으로 간다. 0건이면 "아직 받은 알림이 없어요". 알림은 30일 동안 보관된다 (서버).
 
 const PAGE_SIZE = 20;
 
@@ -137,14 +133,34 @@ export function NotificationsScreen() {
   }, [data]);
   const hasUnread = notifications.some((item) => !item.read);
 
-  const readAll = useMutation({
-    mutationFn: readAllNotifications,
-    onMutate: () => {
+  // 들어오면 한 번 전부 읽음. 첫 목록을 받은 뒤에 보내야 이번 목록에 새 알림 강조가 남는다
+  const readAllRequested = useRef(false);
+  const allRead = useRef(false);
+  const loaded = query.isSuccess;
+  useEffect(() => {
+    if (!loaded || readAllRequested.current) return;
+    const unreadCount = queryClient.getQueryData<number>(notificationKeys.unreadCount) ?? 0;
+    if (!hasUnread && unreadCount === 0) return;
+    readAllRequested.current = true;
+    readAllNotifications()
+      .then(() => {
+        allRead.current = true;
+        queryClient.setQueryData(notificationKeys.unreadCount, 0);
+      })
+      .catch(() => {
+        // 실패하면 알림을 누를 때 NT-3 으로 하나씩 읽고, 다음에 들어올 때 다시 시도한다
+        readAllRequested.current = false;
+      });
+  }, [loaded, hasUnread, queryClient]);
+
+  // 나갈 때 목록 캐시도 읽음으로 바꿔 다시 들어왔을 때 지난 강조가 잠깐 보이지 않게 한다
+  useEffect(
+    () => () => {
+      if (!allRead.current) return;
       queryClient.setQueryData<NotificationPages>(notificationKeys.list, (old) => markRead(old));
-      queryClient.setQueryData(notificationKeys.unreadCount, 0);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
-  });
+    [queryClient],
+  );
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -155,7 +171,7 @@ export function NotificationsScreen() {
     if (opening.current) return;
     opening.current = true;
     try {
-      if (!item.read) {
+      if (!item.read && !allRead.current) {
         try {
           await readNotification(item.notificationId);
         } catch (error) {
@@ -169,10 +185,12 @@ export function NotificationsScreen() {
           }
           // 그 밖의 실패는 읽음 처리만 못 한 것이라 그대로 이동한다
         }
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
+      }
+      if (!item.read) {
         queryClient.setQueryData<NotificationPages>(notificationKeys.list, (old) =>
           markRead(old, item.notificationId),
         );
-        void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount });
       }
       openNotificationTarget(item.target);
     } finally {
@@ -185,14 +203,7 @@ export function NotificationsScreen() {
     void refetch();
   };
 
-  const header = (
-    <TopNavigation
-      type="screen"
-      title="알림"
-      onBack={goBack}
-      {...(hasUnread && { trailingLabel: '모두 읽음', onTrailingPress: () => readAll.mutate() })}
-    />
-  );
+  const header = <TopNavigation type="screen" title="알림" onBack={goBack} />;
 
   if (isError && notifications.length === 0) {
     return (

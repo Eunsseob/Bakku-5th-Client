@@ -174,6 +174,10 @@ export function MyPostsScreen() {
         <FlatList
           key={tab}
           data={visible}
+          // 썸네일 레이지 로딩: 화면 근처만 그린다
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
           keyExtractor={(post) => String(post.id)}
           renderItem={({ item }) => (
             <MyPostItem

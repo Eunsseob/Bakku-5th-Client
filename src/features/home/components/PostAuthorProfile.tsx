@@ -126,6 +126,8 @@ export default function PostAuthorProfile() {
         <FlatList
           data={posts}
           numColumns={3}
+          // 썸네일 레이지 로딩: 화면 근처 줄만 그린다
+          windowSize={7}
           keyExtractor={(item) => String(item.id)}
           columnWrapperStyle={{ paddingHorizontal: 20, columnGap: 12, paddingBottom: 12 }}
           contentContainerStyle={{ paddingBottom: bottom + 20 }}
@@ -236,7 +238,6 @@ export default function PostAuthorProfile() {
               <Thumbnail
                 size={tileSize}
                 className="rounded-xl"
-                cachePolicy="none"
                 source={
                   item.thumbnailUrl && accessToken
                     ? postImageSource(item.thumbnailUrl, accessToken)

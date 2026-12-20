@@ -79,8 +79,7 @@ export function ChatOfferScreen({ exchangeId, itemId }: { exchangeId: number; it
           <PostGallery
             photos={(item.imageUrls ?? [])
               .map((url) => postImageSource(url, accessToken))
-              .filter((source) => source !== null)
-              .map((source) => ({ ...source, cacheKey: `chat-offer:${sessionId}:${source.uri}` }))}
+              .filter((source) => source !== null)}
             compact
           />
           <PostPreviewText

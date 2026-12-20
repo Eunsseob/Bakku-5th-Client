@@ -109,7 +109,13 @@ function ItemCard({ item, onPress }: { item: ExchangeItem; onPress?: () => void 
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
     >
       {item.imageUrl ? (
-        <Image source={imageSource(item.imageUrl)} contentFit="cover" style={{ height: 136 }} />
+        <Image
+          source={imageSource(item.imageUrl)}
+          cachePolicy="memory-disk"
+          transition={150}
+          contentFit="cover"
+          style={{ height: 136, backgroundColor: semantic.object.inverse.bolder }}
+        />
       ) : (
         <View className="h-[136px] bg-object-inverse-bolder" />
       )}
@@ -168,6 +174,8 @@ function PhotoBubble({ uri }: { uri: string }) {
   return (
     <Image
       source={imageSource(uri)}
+      cachePolicy="memory-disk"
+      transition={150}
       contentFit="cover"
       accessibilityLabel="보낸 사진"
       style={{ width: 200, height: 200, borderRadius: 12 }}

@@ -297,6 +297,10 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
           <FlatList
             key={listKey}
             data={visiblePosts}
+            // 썸네일 레이지 로딩: 화면 근처(앞뒤 3화면)만 그려서 안 보이는 사진까지 한꺼번에 받지 않는다
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={7}
             keyboardShouldPersistTaps="handled"
             keyExtractor={(post) => String(post.id)}
             ItemSeparatorComponent={PostSeparator}

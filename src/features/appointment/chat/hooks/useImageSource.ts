@@ -7,13 +7,12 @@ import { useAuthStore } from '@/shared/api/useAuthStore';
  */
 export function useImageSource() {
   const accessToken = useAuthStore((state) => state.accessToken);
-  const sessionId = useAuthStore((state) => state.sessionId);
 
   return (url: string | undefined) => {
     if (!url) return null;
     if (!accessToken || !/^(https?:\/\/|\/)/.test(url)) return { uri: url };
-    const source = postImageSource(url, accessToken);
-    // 토큰이 재발급돼도 이미 받은 사진을 다시 받지 않는다
-    return source && { ...source, cacheKey: `chat-image:${sessionId}:${source.uri}` };
+    // postImageSource 가 주소로 cacheKey 를 정해서 토큰이 재발급돼도, 다른 화면에서 받은 사진도
+    // 다시 받지 않는다
+    return postImageSource(url, accessToken);
   };
 }

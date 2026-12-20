@@ -138,14 +138,11 @@ export default function PostDetail() {
   const photos = useMemo(() => {
     if (!images || !accessToken) return [];
 
+    // cacheKey 는 사진 주소 (postImageSource). 다시 들어와도 받은 사진은 캐시에서 바로 보여준다
     return images
       .map(({ url }) => postImageSource(url, accessToken))
-      .filter((source) => source !== null)
-      .map((source) => ({
-        ...source,
-        cacheKey: `post-photo:${sessionId}:${queryInstance}:${source.uri}`,
-      }));
-  }, [images, accessToken, sessionId, queryInstance]);
+      .filter((source) => source !== null);
+  }, [images, accessToken]);
   const createdAt = detail.data?.createdAt;
   const remainingMs = Date.parse(detail.data?.nowExchangeEndsAt ?? '') - now;
   const needsFastClock =

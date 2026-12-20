@@ -24,7 +24,13 @@ function ChatThumbnail({ uri }: { uri?: string }) {
   return (
     <View className="size-14 items-center justify-center overflow-hidden rounded-12 bg-surface-deepest">
       {uri ? (
-        <Image source={imageSource(uri)} contentFit="cover" style={{ width: 56, height: 56 }} />
+        <Image
+          source={imageSource(uri)}
+          cachePolicy="memory-disk"
+          transition={150}
+          contentFit="cover"
+          style={{ width: 56, height: 56 }}
+        />
       ) : (
         <Svg width={26} height={28} viewBox="0 0 26 28" fill="none">
           <Path d={LOGO_PATH} fill={semantic.object.subtler} />

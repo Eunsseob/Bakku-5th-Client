@@ -99,9 +99,14 @@ export function postImageSource(url: string, accessToken: string) {
       return {
         uri: image.href,
         headers: { Authorization: `Bearer ${accessToken}`, Accept: 'image/*' },
+        // 업로드마다 키가 새로 생겨 같은 주소의 사진은 바뀌지 않는다. 토큰(헤더)과 상관없이 주소로
+        // 캐시해서 홈 · 상세 · 채팅 · 마이페이지가 같은 사진을 한 번만 받게 한다
+        cacheKey: image.href,
       };
     }
-    if (image.protocol === 'https:' || image.protocol === 'http:') return { uri: image.href };
+    if (image.protocol === 'https:' || image.protocol === 'http:') {
+      return { uri: image.href, cacheKey: image.href };
+    }
   } catch {
     // Ignore a malformed image URL without preventing the post from rendering.
   }

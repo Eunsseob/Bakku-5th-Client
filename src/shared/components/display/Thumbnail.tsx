@@ -12,8 +12,10 @@ export type ThumbnailVariant = 'outlined' | 'hollow';
 
 type ThumbnailProps = {
   source?: ImageSource | string | null;
-  /** 이미지 캐시 방식. 인증이 필요한 사진은 'none'으로 캐시를 끌 수 있다. */
+  /** 이미지 캐시 방식. 기본은 메모리+디스크라 목록을 다시 그리거나 다시 들어와도 다시 받지 않는다. */
   cachePolicy?: ImageProps['cachePolicy'];
+  /** 받는 순서. 목록 썸네일은 기본(normal), 화면 밖 미리 받기는 low */
+  priority?: ImageProps['priority'];
   ratio?: ThumbnailRatio;
   orientation?: ThumbnailOrientation;
   cornerStyle?: ThumbnailCornerStyle;
@@ -40,7 +42,8 @@ const CORNER: Record<ThumbnailCornerStyle, string> = {
 
 export function Thumbnail({
   source,
-  cachePolicy,
+  cachePolicy = 'memory-disk',
+  priority,
   ratio = '1:1',
   orientation = 'portrait',
   cornerStyle = 'angular',
@@ -58,11 +61,19 @@ export function Thumbnail({
   return (
     <View
       accessibilityLabel={accessibilityLabel}
-      className={`overflow-hidden ${CORNER[cornerStyle]} ${variant === 'outlined' ? 'border border-stroke-alpha-subtler' : ''} ${className ?? ''}`}
+      className={`overflow-hidden ${source ? 'bg-surface-deeper' : ''} ${CORNER[cornerStyle]} ${variant === 'outlined' ? 'border border-stroke-alpha-subtler' : ''} ${className ?? ''}`}
       style={{ width, height }}
     >
       {source ? (
-        <Image source={source} cachePolicy={cachePolicy} contentFit="cover" style={{ flex: 1 }} />
+        // 받는 동안은 회색 바탕, 받으면 살짝 페이드 (캐시에서 바로 오면 페이드 없이 보인다)
+        <Image
+          source={source}
+          cachePolicy={cachePolicy}
+          priority={priority}
+          transition={150}
+          contentFit="cover"
+          style={{ flex: 1 }}
+        />
       ) : (
         <View className="flex-1 items-center justify-center bg-surface-deeper">
           <ImageSquareIcon size={iconSize} color={semantic.stroke.assistive} weight="bold" />

@@ -170,6 +170,8 @@ function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
       {post.thumbnailUrl ? (
         <Image
           source={imageSource(post.thumbnailUrl)}
+          cachePolicy="memory-disk"
+          transition={150}
           contentFit="cover"
           style={{ width: 48, height: 48, borderRadius: 8 }}
         />
