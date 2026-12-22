@@ -109,7 +109,10 @@ export function Loading(props: LoadingProps) {
     );
   }
   return (
-    <ScreenCenteredLoading overlay={props.overlay ?? false} accessibilityLabel={accessibilityLabel} />
+    <ScreenCenteredLoading
+      overlay={props.overlay ?? false}
+      accessibilityLabel={accessibilityLabel}
+    />
   );
 }
 
