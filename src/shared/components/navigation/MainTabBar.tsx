@@ -24,6 +24,8 @@ type MainTabBarProps = {
   active: MainTab;
   /** 탭 이동. 없으면 같은 그룹의 탭 화면으로 바꿔 끼운다 */
   onSelect?: (tab: MainTab) => void;
+  /** 지금 탭을 다시 눌렀을 때 (그 탭을 처음 상태로 되돌린다) */
+  onReselect?: (tab: MainTab) => void;
   /** 하단 홈 인디케이터 여백 */
   safeArea?: boolean;
   /** 채팅 탭에 보여줄 안 읽은 메시지 수. 0 이면 배지가 없다 */
@@ -33,6 +35,7 @@ type MainTabBarProps = {
 export default function MainTabBar({
   active,
   onSelect,
+  onReselect,
   safeArea = true,
   chatUnreadCount = 0,
 }: MainTabBarProps) {
@@ -44,8 +47,10 @@ export default function MainTabBar({
       selectedKey={active}
       safeArea={safeArea}
       onSelect={(tab) => {
-        // 지금 탭을 다시 누르면 아무것도 하지 않는다
-        if (tab === active) return;
+        if (tab === active) {
+          onReselect?.(tab);
+          return;
+        }
         if (onSelect) onSelect(tab);
         else router.replace(`/(main)/${tab}`);
       }}

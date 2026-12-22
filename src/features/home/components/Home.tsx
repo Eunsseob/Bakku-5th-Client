@@ -1,5 +1,6 @@
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import { useNow } from '@/shared/hooks/useNow';
+import { useTabReselect } from '@/shared/hooks/useTabReselect';
 import {
   BottomSheet,
   Chip,
@@ -165,6 +166,9 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
     if (!canFetch) return;
     void posts.refetch({ cancelRefetch: posts.isFetchingNextPage });
   };
+  // 홈 탭을 다시 누르면 목록 맨 위로 올리고 새로 읽는다 (검색 화면은 탭 화면이 아니라 해당 없음)
+  const listRef = useRef<FlatList<(typeof visiblePosts)[number]>>(null);
+  useTabReselect(listRef, refreshPosts);
   const openWrite = () => router.push('/(main)/(post-create)/write');
   const resetFilters = () => {
     setCategory('전체');
@@ -297,6 +301,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
       {(!searchVisible || isSearching) && (
         <View className="flex-1">
           <FlatList
+            ref={listRef}
             key={listKey}
             data={visiblePosts}
             // 썸네일 레이지 로딩: 화면 근처(앞뒤 3화면)만 그려서 안 보이는 사진까지 한꺼번에 받지 않는다

@@ -150,23 +150,26 @@ function roomMenu(notificationEnabled: boolean, blocked: boolean): SheetMenuOpti
 const openPost = (postId: number) =>
   router.push({ pathname: '/post/[id]', params: { id: String(postId) } });
 
-/**
- * BDS 채팅 상태 Chat State: 사진 48 r8 · 굿즈명 label/lg bold · ⇆ 14 + 제품명 label/sm · 상태 배지
- * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle. 누르면 게시글 상세 (목업 · 삭제된 글은 누를 수 없다)
- */
+/** D-7 요청 제품 상세: 채팅의 물건 카드에서 여는 간단한 상세 (사진 · 이름 · 설명) */
 function openChatPost(postId: number) {
   router.push({ pathname: '/post/[id]', params: { id: String(postId), fromChat: '1' } });
 }
 
+/**
+ * BDS 채팅 상태 Chat State: 사진 48 r8 · 굿즈명 label/lg bold · ⇆ 14 + 제품명 label/sm · 상태 배지
+ * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle. 누르면 원본 게시글 상세 (삭제된 글은 누를 수 없다)
+ */
 function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
   const imageSource = useImageSource();
-  const postId = post.postId;
+  // 서버 방은 글 ID 를 id 로 준다 (예전엔 없는 postId 를 읽어서 눌러도 상세로 가지 않았다)
+  const postId = post.id;
   return (
     <Pressable
       accessibilityRole={postId ? 'link' : undefined}
       accessibilityLabel={postId ? `${post.title} 게시글 보기` : undefined}
       disabled={!postId}
-      onPress={postId ? () => openChatPost(postId) : undefined}
+      // 상단 카드는 이 교환의 원본 게시글로 간다 (물건 카드의 D-7 요청 제품 상세와 다르다)
+      onPress={postId ? () => openPost(postId) : undefined}
       className="flex-row items-center gap-4 border-b border-stroke-subtle bg-surface-standard px-4 py-3"
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
     >

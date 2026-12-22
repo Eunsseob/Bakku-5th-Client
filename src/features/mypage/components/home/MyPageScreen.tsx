@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
-import { Fragment, useCallback } from 'react';
+import { type ComponentRef, Fragment, useCallback, useRef } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { useHasUnreadNotifications } from '@/features/notifications';
 import { Badge, Button, Divider, MenuRow, TextDivider, TopNavigation } from '@/shared/components';
+import { useTabReselect } from '@/shared/hooks/useTabReselect';
 
 import { getMyInfo, getMyPostCounts } from '../../api/mypageApi';
 import { mypageKeys } from '../../api/queryKeys';
@@ -18,6 +19,9 @@ import { GradeIcon } from '../common/GradeIcon';
 
 export function MyPageScreen() {
   const hasUnreadNotifications = useHasUnreadNotifications();
+  // 마이 탭을 다시 누르면 맨 위로 (안쪽 화면에 있었으면 Stack 이 마이페이지 첫 화면으로 돌린다)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useTabReselect(scrollRef);
   const me = useQuery({ queryKey: mypageKeys.me, queryFn: getMyInfo });
   const counts = useQuery({ queryKey: mypageKeys.postCounts, queryFn: getMyPostCounts });
 
@@ -54,7 +58,7 @@ export function MyPageScreen() {
           },
         ]}
       />
-      <ScrollView contentContainerClassName="pb-6">
+      <ScrollView ref={scrollRef} contentContainerClassName="pb-6">
         {/* 프로필 카드: 테두리 stroke/alpha/subtle · r16 · 안쪽 왼20 오14 위아래20 · 간격 8 */}
         <View className="mx-4 mt-4 flex-row items-center gap-2 rounded-16 border border-stroke-alpha-subtle py-5 pl-5 pr-3.5">
           {tier ? <GradeIcon tier={tier} /> : null}
