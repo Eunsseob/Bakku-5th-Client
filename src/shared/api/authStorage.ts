@@ -22,7 +22,6 @@ function warn(action: string, error: unknown) {
 
 export const authStorage: StateStorage = {
   getItem: async (key) => {
-    console.log('[DBG-auth] getItem start', key);
     try {
       if (Platform.OS === 'web') return webStorage()?.getItem(key) ?? null;
       return await SecureStore.getItemAsync(key, SECURE_STORE_OPTIONS);

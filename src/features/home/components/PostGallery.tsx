@@ -17,6 +17,9 @@ export default function PostGallery({
   const photoWidth = width - insets.left - insets.right;
   const photoHeight = compact ? 300 : photoWidth;
   const [photoIndex, setPhotoIndex] = useState(0);
+  // 레이지 로딩: 처음엔 첫 장과 다음 장만 받고, 넘길 때마다 다음 장을 미리 받는다.
+  // 한 번 받은 장은 계속 그려 둬서 뒤로 넘겨도 다시 받지 않는다
+  const [loadedUpTo, setLoadedUpTo] = useState(1);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   return (
@@ -29,9 +32,11 @@ export default function PostGallery({
             directionalLockEnabled
             removeClippedSubviews={false}
             showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={(event) =>
-              setPhotoIndex(Math.round(event.nativeEvent.contentOffset.x / photoWidth))
-            }
+            onMomentumScrollEnd={(event) => {
+              const index = Math.round(event.nativeEvent.contentOffset.x / photoWidth);
+              setPhotoIndex(index);
+              setLoadedUpTo((upTo) => Math.max(upTo, index + 1));
+            }}
           >
             {photos.map((source, index) => (
               <Pressable
@@ -40,35 +45,41 @@ export default function PostGallery({
                 accessibilityLabel={`굿즈 사진 ${index + 1} 크게 보기`}
                 onPress={() => setViewerIndex(index)}
               >
-                <Image
-                  source={source}
-                  cachePolicy="memory"
-                  onLoadStart={() => {
-                    if (__DEV__)
-                      console.info('[post-images] GET request', {
-                        url: source.uri.split(/[?#]/, 1)[0],
-                        authenticated: Boolean(source.headers?.Authorization),
-                      });
-                  }}
-                  onLoad={({ source: loaded, cacheType }) => {
-                    if (__DEV__)
-                      console.info('[post-images] GET loaded', {
-                        url: source.uri.split(/[?#]/, 1)[0],
-                        width: loaded.width,
-                        height: loaded.height,
-                        cacheType,
-                      });
-                  }}
-                  onError={({ error }) => {
-                    if (__DEV__)
-                      console.warn('[post-images] GET error', {
-                        url: source.uri.split(/[?#]/, 1)[0],
-                        error: error?.replace(source.uri, source.uri.split(/[?#]/, 1)[0]),
-                      });
-                  }}
-                  style={{ width: photoWidth, height: photoHeight }}
-                  contentFit="cover"
-                />
+                {index > loadedUpTo ? (
+                  <View style={{ width: photoWidth, height: photoHeight }} />
+                ) : (
+                  <Image
+                    source={source}
+                    cachePolicy="memory-disk"
+                    priority={index === 0 ? 'high' : 'normal'}
+                    transition={150}
+                    onLoadStart={() => {
+                      if (__DEV__)
+                        console.info('[post-images] GET request', {
+                          url: source.uri.split(/[?#]/, 1)[0],
+                          authenticated: Boolean(source.headers?.Authorization),
+                        });
+                    }}
+                    onLoad={({ source: loaded, cacheType }) => {
+                      if (__DEV__)
+                        console.info('[post-images] GET loaded', {
+                          url: source.uri.split(/[?#]/, 1)[0],
+                          width: loaded.width,
+                          height: loaded.height,
+                          cacheType,
+                        });
+                    }}
+                    onError={({ error }) => {
+                      if (__DEV__)
+                        console.warn('[post-images] GET error', {
+                          url: source.uri.split(/[?#]/, 1)[0],
+                          error: error?.replace(source.uri, source.uri.split(/[?#]/, 1)[0]),
+                        });
+                    }}
+                    style={{ width: photoWidth, height: photoHeight }}
+                    contentFit="cover"
+                  />
+                )}
               </Pressable>
             ))}
           </ScrollView>

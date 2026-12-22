@@ -20,6 +20,7 @@ import {
 } from '../api/postDetail';
 import { useExchangeStore } from '../store/useExchangeStore';
 import PostDeleteConfirmModal from './PostDeleteConfirmModal';
+import { runAsync } from '@/shared/utils/runAsync';
 
 export default function HomePostMenu({
   postId,
@@ -77,38 +78,44 @@ export default function HomePostMenu({
   const confirmDelete = async () => {
     if (deleteInProgress.current !== 'confirming') return;
     deleteInProgress.current = 'deleting';
-    try {
-      if (!sameSession()) return;
-      const latest = await getPostDetail(id);
-      if (!sameSession()) return;
-      if (!latest.isMine || latest.status !== 'AVAILABLE') {
-        Alert.alert('교환글 삭제', postDeleteLockedMessage);
-        return;
-      }
-      await deletePost(id);
-      if (!sameSession()) return;
-      const queryKey = [...homePostsKey, sessionId];
-      await queryClient.cancelQueries({ queryKey });
-      if (!sameSession()) return;
-      queryClient.setQueriesData<InfiniteData<HomePostsPage>>(
-        { queryKey },
-        (cached) =>
-          cached && {
-            ...cached,
-            pages: cached.pages.map((page) => ({
-              ...page,
-              content: page.content.filter(({ id }) => id !== postId),
-            })),
-          },
-      );
-      useExchangeStore.getState().removeOwnPost(postId);
-      void queryClient.invalidateQueries({ queryKey });
-    } catch (error) {
-      if (sameSession()) Alert.alert('교환글 삭제 실패', postDeleteError(error));
-    } finally {
-      onClose();
-      finishDelete();
-    }
+    await runAsync(
+      async () => {
+        if (!sameSession()) return;
+        const latest = await getPostDetail(id);
+        if (!sameSession()) return;
+        if (!latest.isMine || latest.status !== 'AVAILABLE') {
+          Alert.alert('교환글 삭제', postDeleteLockedMessage);
+          return;
+        }
+        await deletePost(id);
+        if (!sameSession()) return;
+        const queryKey = [...homePostsKey, sessionId];
+        await queryClient.cancelQueries({ queryKey });
+        if (!sameSession()) return;
+        queryClient.setQueriesData<InfiniteData<HomePostsPage>>(
+          { queryKey },
+          (cached) =>
+            cached && {
+              ...cached,
+              pages: cached.pages.map((page) => ({
+                ...page,
+                content: page.content.filter(({ id }) => id !== postId),
+              })),
+            },
+        );
+        useExchangeStore.getState().removeOwnPost(postId);
+        void queryClient.invalidateQueries({ queryKey });
+      },
+      {
+        onError: (error: unknown) => {
+          if (sameSession()) Alert.alert('교환글 삭제 실패', postDeleteError(error));
+        },
+        onFinally: () => {
+          onClose();
+          finishDelete();
+        },
+      },
+    );
   };
 
   if (detail.isPending) return null;

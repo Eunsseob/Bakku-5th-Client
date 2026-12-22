@@ -16,6 +16,7 @@ import { getMyInfo, type MyInfoResponse, updateNickname } from '../../api/mypage
 import { mypageKeys } from '../../api/queryKeys';
 import { useToastMessage } from '../../hooks/useToastMessage';
 import { ToastOverlay } from '../common/ToastOverlay';
+import { runAsync } from '@/shared/utils/runAsync';
 
 // G1-3 닉네임 수정 (3417:48525 · 값 채워짐 3417:48937)
 // 수정 중 뒤로 가기 확인 (3417:49058) · 성별 약관 미동의 (3551:61827). 저장은 확인 없이 바로 반영한다.
@@ -139,23 +140,28 @@ export function NicknameEditScreen() {
     if (!changed || formatError || locked) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      try {
-        const result = await checkNicknameAvailability(nickname, controller.signal);
-        if (controller.signal.aborted) return;
-        setCheck(
-          result.available
-            ? { nickname, status: 'available' }
-            : {
-                nickname,
-                status: 'unavailable',
-                message: nicknameUnavailableMessage(result.reason),
-              },
-        );
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setCheck({ nickname, status: 'failed', message: nicknameCheckError(error) });
-        }
-      }
+      await runAsync(
+        async () => {
+          const result = await checkNicknameAvailability(nickname, controller.signal);
+          if (controller.signal.aborted) return;
+          setCheck(
+            result.available
+              ? { nickname, status: 'available' }
+              : {
+                  nickname,
+                  status: 'unavailable',
+                  message: nicknameUnavailableMessage(result.reason),
+                },
+          );
+        },
+        {
+          onError: (error: unknown) => {
+            if (!controller.signal.aborted) {
+              setCheck({ nickname, status: 'failed', message: nicknameCheckError(error) });
+            }
+          },
+        },
+      );
     }, 500);
     return () => {
       clearTimeout(timer);

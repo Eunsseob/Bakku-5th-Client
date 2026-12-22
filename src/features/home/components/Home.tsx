@@ -1,13 +1,22 @@
 import { useAuthStore } from '@/shared/api/useAuthStore';
-import { BottomSheet, Chip, EmptyState, Fab, ListItem, TopNavigation } from '@/shared/components';
+import { useNow } from '@/shared/hooks/useNow';
+import { useTabReselect } from '@/shared/hooks/useTabReselect';
+import {
+  BottomSheet,
+  Chip,
+  EmptyState,
+  Fab,
+  ListItem,
+  TopNavigation,
+  Loading,
+} from '@/shared/components';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { AxiosError, isAxiosError } from 'axios';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import type { IconProps } from 'phosphor-react-native';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -71,14 +80,6 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
   };
   const [regionSheetVisible, setRegionSheetVisible] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
-  const [now, setNow] = useState(Date.now);
-  useFocusEffect(
-    useCallback(() => {
-      setNow(Date.now());
-      const timer = setInterval(() => setNow(Date.now()), 1000);
-      return () => clearInterval(timer);
-    }, []),
-  );
   const [query, setQuery] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [searchFilter, setSearchFilter] = useState<(typeof searchFilters)[number]['label']>('전체');
@@ -144,6 +145,8 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
       (searchFilter !== '지금 교환' || post.nowExchange) &&
       (searchFilter !== '일반 교환' || !post.nowExchange),
   );
+  // 'n분 전' · '곧 만료'. 분 단위라 30초마다만 맞춘다 (예전엔 1초마다 홈 전체를 다시 그렸다)
+  const now = useNow();
   const searchHasNoResults =
     isSearching &&
     !invalidKeyword &&
@@ -163,6 +166,9 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
     if (!canFetch) return;
     void posts.refetch({ cancelRefetch: posts.isFetchingNextPage });
   };
+  // 홈 탭을 다시 누르면 목록 맨 위로 올리고 새로 읽는다 (검색 화면은 탭 화면이 아니라 해당 없음)
+  const listRef = useRef<FlatList<(typeof visiblePosts)[number]>>(null);
+  useTabReselect(listRef, refreshPosts);
   const openWrite = () => router.push('/(main)/(post-create)/write');
   const resetFilters = () => {
     setCategory('전체');
@@ -295,8 +301,13 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
       {(!searchVisible || isSearching) && (
         <View className="flex-1">
           <FlatList
+            ref={listRef}
             key={listKey}
             data={visiblePosts}
+            // 썸네일 레이지 로딩: 화면 근처(앞뒤 3화면)만 그려서 안 보이는 사진까지 한꺼번에 받지 않는다
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={7}
             keyboardShouldPersistTaps="handled"
             keyExtractor={(post) => String(post.id)}
             ItemSeparatorComponent={PostSeparator}
@@ -357,7 +368,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
               ) : waitingForKeyword ||
                 posts.isLoading ||
                 (!searchVisible && location !== '전체' && hubs.isLoading) ? (
-                <ActivityIndicator className="py-12" />
+                <Loading accessibilityLabel="게시글 불러오는 중" />
               ) : showHomeEmpty ? (
                 <EmptyState className="!px-0" icon={EmptyFeedIcon} {...homeEmptyContent!} />
               ) : posts.isError && !posts.data ? (
@@ -385,7 +396,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
             }
             ListFooterComponent={
               !canFetch ? undefined : posts.isFetchingNextPage ? (
-                <ActivityIndicator className="py-4" />
+                <Loading inline className="py-4" />
               ) : !homeLoadFailed &&
                 posts.hasNextPage &&
                 (!visiblePosts.length || posts.isFetchNextPageError) ? (
@@ -432,7 +443,7 @@ export default function Home({ searchVisible = false }: { searchVisible?: boolea
               leading={{ type: 'radio', checked: !selectedHub }}
               onPress={() => selectRegion('전체')}
             />
-            {hubs.isLoading && <ActivityIndicator className="py-4" />}
+            {hubs.isLoading && <Loading inline className="py-4" />}
             {hubs.isError && !hubs.data && (
               <ListItem label="거점 목록 다시 불러오기" onPress={() => void hubs.refetch()} />
             )}

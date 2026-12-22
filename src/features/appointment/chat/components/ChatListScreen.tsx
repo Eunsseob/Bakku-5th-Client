@@ -1,10 +1,11 @@
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 
 import { useHasUnreadNotifications } from '@/features/notifications';
 import { EmptyState, TopNavigation, type TopNavigationTab } from '@/shared/components';
+import { useTabReselect } from '@/shared/hooks/useTabReselect';
 
 import { useChatRooms } from '../hooks/useChatRooms';
 import type { RequestDirection, RoomStatusFilter } from '../types';
@@ -29,6 +30,9 @@ export function ChatListScreen() {
   const [direction, setDirection] = useState<RequestDirection>();
   const { rooms, isLoading, isError, refetch, loadMore } = useChatRooms({ direction, status });
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
+  // 채팅 탭을 다시 누르면 목록 맨 위로 올리고 새로 읽는다
+  const listRef = useRef<FlatList<(typeof rooms)[number]>>(null);
+  useTabReselect(listRef, () => void refetch());
 
   const statusLabel = STATUS_OPTIONS.find((option) => option.key === status)?.label;
   const tabs: TopNavigationTab[] = [
@@ -86,6 +90,7 @@ export function ChatListScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={rooms}
           keyExtractor={(room) => room.id}
           onEndReached={loadMore}

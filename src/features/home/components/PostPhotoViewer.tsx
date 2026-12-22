@@ -203,27 +203,31 @@ function ZoomablePhotos({
                 index === activeIndex && imageTransform,
               ]}
             >
-              <Image
-                source={source}
-                cachePolicy="memory"
-                contentFit="contain"
-                style={{
-                  width,
-                  height: aspectRatios[index] ? width / aspectRatios[index] : height,
-                }}
-                onLoad={({ source: loaded }) => {
-                  const { width: imageWidth, height: imageHeight } = loaded;
-                  if (!imageWidth || !imageHeight) return;
-                  const aspectRatio = imageWidth / imageHeight;
-                  setAspectRatios((ratios) =>
-                    ratios[index] === aspectRatio ? ratios : { ...ratios, [index]: aspectRatio },
-                  );
-                  imageSizes.modify((sizes) => {
-                    'worklet';
-                    return { ...sizes, [index]: { width: imageWidth, height: imageHeight } };
-                  });
-                }}
-              />
+              {/* 레이지 로딩: 보고 있는 장과 양옆 장만 그린다. 먼 장은 넘겨 올 때 캐시에서 바로 뜬다 */}
+              {Math.abs(index - activeIndex) > 1 ? null : (
+                <Image
+                  source={source}
+                  cachePolicy="memory-disk"
+                  priority={index === activeIndex ? 'high' : 'normal'}
+                  contentFit="contain"
+                  style={{
+                    width,
+                    height: aspectRatios[index] ? width / aspectRatios[index] : height,
+                  }}
+                  onLoad={({ source: loaded }) => {
+                    const { width: imageWidth, height: imageHeight } = loaded;
+                    if (!imageWidth || !imageHeight) return;
+                    const aspectRatio = imageWidth / imageHeight;
+                    setAspectRatios((ratios) =>
+                      ratios[index] === aspectRatio ? ratios : { ...ratios, [index]: aspectRatio },
+                    );
+                    imageSizes.modify((sizes) => {
+                      'worklet';
+                      return { ...sizes, [index]: { width: imageWidth, height: imageHeight } };
+                    });
+                  }}
+                />
+              )}
             </Animated.View>
           ))}
         </Animated.View>

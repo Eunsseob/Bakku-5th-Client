@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTerms, termsUrl } from '@/features/auth/api/terms';
 import { useSignupStore } from '@/features/auth/store/useSignupStore';
 import Profile from './profile';
+import { runAsync } from '@/shared/utils/runAsync';
 
 const font = { fontFamily: 'Pretendard', includeFontPadding: false };
 const SIGNUP_TERMS = [
@@ -74,12 +75,17 @@ export default function Terms() {
     terms.every((term) => !term.required || agreedTermIds.includes(term.id));
 
   const openTerm = async (url: string | null) => {
-    try {
-      if (!url) throw new Error('Invalid terms URL');
-      await openBrowserAsync(url);
-    } catch {
-      Alert.alert('약관 본문을 열 수 없어요', '잠시 후 다시 시도해 주세요.');
-    }
+    await runAsync(
+      async () => {
+        if (!url) throw new Error('Invalid terms URL');
+        await openBrowserAsync(url);
+      },
+      {
+        onError: () => {
+          Alert.alert('약관 본문을 열 수 없어요', '잠시 후 다시 시도해 주세요.');
+        },
+      },
+    );
   };
 
   const continueToProfile = () => {

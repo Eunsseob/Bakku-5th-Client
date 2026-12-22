@@ -12,6 +12,7 @@ import type { ApiResponse } from '@/shared/api/client';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import { type MemberReportReason, reportMember } from '../../api/mypageApi';
+import { runAsync } from '@/shared/utils/runAsync';
 
 // G2-1 교환 내역 ⋮ → 신고하기 (RP-1 회원 신고). 공통 신고 화면에 '제품 문제'(ITEM_PROBLEM)를 더한다.
 // ITEM_PROBLEM 은 교환을 완료한 상대에게만 보여준다 (교환 내역의 ⋮ 는 교환 완료 건에만 있다).
@@ -72,28 +73,34 @@ export function ExchangeReportDetailScreen({
     requestInProgress.current = true;
     setSubmitting(true);
     const { sessionId } = useAuthStore.getState();
-    try {
-      await reportMember(targetId, REASON_CODE[reportReason], detail ?? null);
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      if (source === 'profile') {
-        router.dismissTo({ pathname: '/post/author', params: { userId: memberId, postId } });
-        Alert.alert('신고가 접수됐어요');
-        return;
-      }
-      router.dismissTo({
-        pathname: '/me/exchanges',
-        params: { reportCompleted: String(Date.now()) },
-      });
-    } catch (error) {
-      if (useAuthStore.getState().sessionId !== sessionId) return;
-      Alert.alert(
-        '신고 실패',
-        reportErrorMessage(error) || '신고를 접수하지 못했어요. 다시 시도해 주세요.',
-      );
-    } finally {
-      requestInProgress.current = false;
-      setSubmitting(false);
-    }
+    await runAsync(
+      async () => {
+        await reportMember(targetId, REASON_CODE[reportReason], detail ?? null);
+        if (useAuthStore.getState().sessionId !== sessionId) return;
+        if (source === 'profile') {
+          router.dismissTo({ pathname: '/post/author', params: { userId: memberId, postId } });
+          Alert.alert('신고가 접수됐어요');
+          return;
+        }
+        router.dismissTo({
+          pathname: '/me/exchanges',
+          params: { reportCompleted: String(Date.now()) },
+        });
+      },
+      {
+        onError: (error: unknown) => {
+          if (useAuthStore.getState().sessionId !== sessionId) return;
+          Alert.alert(
+            '신고 실패',
+            reportErrorMessage(error) || '신고를 접수하지 못했어요. 다시 시도해 주세요.',
+          );
+        },
+        onFinally: () => {
+          requestInProgress.current = false;
+          setSubmitting(false);
+        },
+      },
+    );
   };
 
   return (

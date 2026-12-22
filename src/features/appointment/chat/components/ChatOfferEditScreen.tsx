@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
 import { PostRequestScreen } from '@/features/home/components/PostRequestScreen';
 import { useAuthStore } from '@/shared/api/useAuthStore';
-import { EmptyState, TopNavigation } from '@/shared/components';
+import { EmptyState, TopNavigation, Loading } from '@/shared/components';
 
 import { getExchange, imageKeyFromUrl } from '../api/exchangeApi';
 import { exchangeKeys } from '../api/queryKeys';
@@ -64,7 +64,7 @@ export function ChatOfferEditScreen({
       <TopNavigation type="screen" title="제품 정보 수정" onBack={goBack} />
       <View className="flex-1 justify-center">
         {enabled && exchange.isPending ? (
-          <ActivityIndicator accessibilityLabel="교환 물건 불러오는 중" />
+          <Loading accessibilityLabel="교환 물건 불러오는 중" />
         ) : exchange.isError ? (
           <EmptyState
             title="교환 물건을 불러오지 못했어요."

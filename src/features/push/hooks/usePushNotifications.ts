@@ -11,6 +11,7 @@ import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import { isViewingTarget, parsePushTarget, targetKey, type PushTarget } from '../utils/pushTarget';
+import { runAsync } from '@/shared/utils/runAsync';
 
 const isNative = Platform.OS === 'ios' || Platform.OS === 'android';
 
@@ -98,17 +99,22 @@ export function usePushNotifications(navigationReady: boolean) {
 
     const register = async (pushToken: string) => {
       if (!active || useAuthStore.getState().sessionId !== sessionId) return;
-      try {
-        await registerDevice({
-          deviceId: getDeviceId(),
-          pushToken,
-          platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
-          appVersion: APP_VERSION,
-        });
-      } catch (error) {
-        // 사용자에게 알리지 않는다. 다음 로그인 · 토큰 갱신 때 다시 등록한다
-        if (__DEV__) console.warn('[push] 푸시 토큰을 등록하지 못했어요.', error);
-      }
+      await runAsync(
+        async () => {
+          await registerDevice({
+            deviceId: getDeviceId(),
+            pushToken,
+            platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
+            appVersion: APP_VERSION,
+          });
+        },
+        {
+          onError: (error: unknown) => {
+            // 사용자에게 알리지 않는다. 다음 로그인 · 토큰 갱신 때 다시 등록한다
+            if (__DEV__) console.warn('[push] 푸시 토큰을 등록하지 못했어요.', error);
+          },
+        },
+      );
     };
 
     void (async () => {
@@ -116,12 +122,17 @@ export function usePushNotifications(navigationReady: boolean) {
       if (!messaging || !active) return;
       const instance = messaging.getMessaging();
       offTokenRefresh = messaging.onTokenRefresh(instance, (token) => void register(token));
-      try {
-        await register(await messaging.getToken(instance));
-      } catch (error) {
-        // iOS 시뮬레이터 · APNs 미설정이면 토큰을 받지 못한다
-        if (__DEV__) console.warn('[push] FCM 토큰을 받지 못했어요.', error);
-      }
+      await runAsync(
+        async () => {
+          await register(await messaging.getToken(instance));
+        },
+        {
+          onError: (error: unknown) => {
+            // iOS 시뮬레이터 · APNs 미설정이면 토큰을 받지 못한다
+            if (__DEV__) console.warn('[push] FCM 토큰을 받지 못했어요.', error);
+          },
+        },
+      );
     })();
 
     return () => {
@@ -197,12 +208,17 @@ export function usePushNotifications(navigationReady: boolean) {
           ),
         );
         // 앱이 꺼져 있을 때 알림을 눌러 켰을 때
-        try {
-          const initial = await messaging.getInitialNotification(instance);
-          if (active && initial) openTarget(parsePushTarget(initial.data));
-        } catch {
-          // 무시한다
-        }
+        await runAsync(
+          async () => {
+            const initial = await messaging.getInitialNotification(instance);
+            if (active && initial) openTarget(parsePushTarget(initial.data));
+          },
+          {
+            onError: () => {
+              // 무시한다
+            },
+          },
+        );
       }
     })();
 

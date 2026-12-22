@@ -27,6 +27,14 @@ export type PostDetailResponse = {
   createdAt: string;
 };
 
+/**
+ * 게시글 상세 캐시 키. 같은 글은 어느 화면에서 열어도 같은 캐시를 써서, 다시 들어오면 바로 보이고
+ * 뒤에서 최신으로 다시 읽는다. ['post-detail', id] 로 무효화하면 로그인 세션과 상관없이 다 지운다.
+ */
+export function postDetailKey(postId: string | number, sessionId: number) {
+  return ['post-detail', String(postId), sessionId] as const;
+}
+
 export async function getPostDetail(postId: string, signal?: AbortSignal) {
   const data = await apiData<PostDetailResponse>({
     method: 'GET',
@@ -99,9 +107,14 @@ export function postImageSource(url: string, accessToken: string) {
       return {
         uri: image.href,
         headers: { Authorization: `Bearer ${accessToken}`, Accept: 'image/*' },
+        // 업로드마다 키가 새로 생겨 같은 주소의 사진은 바뀌지 않는다. 토큰(헤더)과 상관없이 주소로
+        // 캐시해서 홈 · 상세 · 채팅 · 마이페이지가 같은 사진을 한 번만 받게 한다
+        cacheKey: image.href,
       };
     }
-    if (image.protocol === 'https:' || image.protocol === 'http:') return { uri: image.href };
+    if (image.protocol === 'https:' || image.protocol === 'http:') {
+      return { uri: image.href, cacheKey: image.href };
+    }
   } catch {
     // Ignore a malformed image URL without preventing the post from rendering.
   }

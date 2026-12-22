@@ -35,6 +35,7 @@ import {
   useConfirmExchange,
 } from '@/features/completion/review';
 import { EmptyState, Icon, Modal, Toast, TopNavigation } from '@/shared/components';
+import { runAsync } from '@/shared/utils/runAsync';
 
 import type { LeaveImpact } from '../api/chatApi';
 import type { AppointmentButton } from '../api/exchangeApi';
@@ -133,43 +134,50 @@ function plusMenu(button: AppointmentButton): SheetMenuOption[] {
 }
 
 /** E-2-4 채팅방 옵션 (CH-6 알림 · RP-1 신고 · BL-1 차단 · CH-7 나가기) */
-function roomMenu(notificationEnabled: boolean): SheetMenuOption[] {
-  return [
+function roomMenu(notificationEnabled: boolean, blocked: boolean): SheetMenuOption[] {
+  const options: SheetMenuOption[] = [
     notificationEnabled
       ? { key: 'notificationOff', label: '알림 끄기', icon: BellSimpleSlashIcon }
       : { key: 'notificationOn', label: '알림 켜기', icon: BellSimpleIcon },
     { key: 'report', label: '신고하기', icon: SirenIcon },
-    { key: 'block', label: '차단하기', icon: UserIcon },
-    { key: 'leave', label: '채팅방 나가기', icon: ArrowRightIcon, destructive: true },
   ];
+  // 이미 차단한 상대면 [차단하기] 는 뺀다 (해제는 마이페이지 > 차단 목록)
+  if (!blocked) options.push({ key: 'block', label: '차단하기', icon: UserIcon });
+  options.push({ key: 'leave', label: '채팅방 나가기', icon: ArrowRightIcon, destructive: true });
+  return options;
 }
 
 const openPost = (postId: number) =>
   router.push({ pathname: '/post/[id]', params: { id: String(postId) } });
 
-/**
- * BDS 채팅 상태 Chat State: 사진 48 r8 · 굿즈명 label/lg bold · ⇆ 14 + 제품명 label/sm · 상태 배지
- * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle. 누르면 게시글 상세 (목업 · 삭제된 글은 누를 수 없다)
- */
+/** D-7 요청 제품 상세: 채팅의 물건 카드에서 여는 간단한 상세 (사진 · 이름 · 설명) */
 function openChatPost(postId: number) {
   router.push({ pathname: '/post/[id]', params: { id: String(postId), fromChat: '1' } });
 }
 
+/**
+ * BDS 채팅 상태 Chat State: 사진 48 r8 · 굿즈명 label/lg bold · ⇆ 14 + 제품명 label/sm · 상태 배지
+ * 좌우 16 · 위아래 12, 아래 테두리 stroke/subtle. 누르면 원본 게시글 상세 (삭제된 글은 누를 수 없다)
+ */
 function PostSummary({ post }: { post: ChatRoomDetail['post'] }) {
   const imageSource = useImageSource();
-  const postId = post.postId;
+  // 서버 방은 글 ID 를 id 로 준다 (예전엔 없는 postId 를 읽어서 눌러도 상세로 가지 않았다)
+  const postId = post.id;
   return (
     <Pressable
       accessibilityRole={postId ? 'link' : undefined}
       accessibilityLabel={postId ? `${post.title} 게시글 보기` : undefined}
       disabled={!postId}
-      onPress={postId ? () => openChatPost(postId) : undefined}
+      // 상단 카드는 이 교환의 원본 게시글로 간다 (물건 카드의 D-7 요청 제품 상세와 다르다)
+      onPress={postId ? () => openPost(postId) : undefined}
       className="flex-row items-center gap-4 border-b border-stroke-subtle bg-surface-standard px-4 py-3"
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
     >
       {post.thumbnailUrl ? (
         <Image
           source={imageSource(post.thumbnailUrl)}
+          cachePolicy="memory-disk"
+          transition={150}
           contentFit="cover"
           style={{ width: 48, height: 48, borderRadius: 8 }}
         />
@@ -314,24 +322,24 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
     chat.sendText(text);
   };
 
-  const pickPhoto = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        orderedSelection: true,
-        selectionLimit: MAX_PHOTOS,
-        // 올리기 전에 줄이므로(uploadPostImages) 여기서는 그대로 가져온다
-        quality: 1,
-      });
-      if (result.canceled || result.assets.length === 0) return;
-      followBottom();
-      // 웹은 selectionLimit 을 지원하지 않는다
-      chat.sendImages(result.assets.slice(0, MAX_PHOTOS).map(({ uri }) => uri));
-    } catch {
-      showError();
-    }
-  };
+  const pickPhoto = () =>
+    runAsync(
+      async () => {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: true,
+          orderedSelection: true,
+          selectionLimit: MAX_PHOTOS,
+          // 올리기 전에 줄이므로(uploadPostImages) 여기서는 그대로 가져온다
+          quality: 1,
+        });
+        if (result.canceled || result.assets.length === 0) return;
+        followBottom();
+        // 웹은 selectionLimit 을 지원하지 않는다
+        chat.sendImages(result.assets.slice(0, MAX_PHOTOS).map(({ uri }) => uri));
+      },
+      { onError: showError },
+    );
 
   /** 교환 확인 결과를 카드에 반영한다. 상대가 먼저 답했으면 토스트로 알린다 */
   const applyResult = (messageId: string, { state, byPartner }: ConfirmResult) => {
@@ -422,48 +430,55 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
       return;
     }
     const turnOn = key === 'notificationOn';
-    try {
-      await chat.setNotification(turnOn);
-      setToast(turnOn ? NOTIFICATION_TOAST.on : NOTIFICATION_TOAST.off);
-    } catch {
-      showError();
-    }
+    await runAsync(
+      async () => {
+        await chat.setNotification(turnOn);
+        setToast(turnOn ? NOTIFICATION_TOAST.on : NOTIFICATION_TOAST.off);
+      },
+      { onError: showError },
+    );
   };
 
-  /** BL-1 차단: 서로의 채팅이 보이지 않으니 목록으로 돌아간다 */
+  /** BL-1 차단: 방은 남기고 입력창만 막는다 (채팅방이 사라지지 않게) */
   const blockPartner = async () => {
     setBlockOpen(false);
-    try {
-      await chat.block();
-      router.back();
-    } catch {
-      showError();
-    }
+    await runAsync(
+      async () => {
+        await chat.block();
+        setToast({ title: '상대방을 차단했어요' });
+      },
+      { onError: showError },
+    );
   };
 
   /** A-8 확정된 약속 취소. 카드가 '약속 취소됨' 으로 바뀌고 글은 다시 교환 가능 */
   const cancelAppointment = async () => {
     setCancelOpen(false);
-    try {
-      await chat.cancel();
-      setToast({ title: '약속을 취소했어요' });
-    } catch {
-      showError();
-    }
+    await runAsync(
+      async () => {
+        await chat.cancel();
+        setToast({ title: '약속을 취소했어요' });
+      },
+      { onError: showError },
+    );
   };
 
   const leaveRoom = async () => {
     if (leaving.current) return;
     leaving.current = true;
     setLeaveOpen(false);
-    try {
-      await chat.leave();
-      router.dismissTo('/(main)/chat');
-    } catch {
-      showError();
-    } finally {
-      leaving.current = false;
-    }
+    await runAsync(
+      async () => {
+        await chat.leave();
+        router.dismissTo('/(main)/chat');
+      },
+      {
+        onError: showError,
+        onFinally: () => {
+          leaving.current = false;
+        },
+      },
+    );
   };
 
   const notificationEnabled = room.remote?.notificationEnabled ?? true;
@@ -625,7 +640,7 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
       {/* E-2-4 채팅방 옵션 */}
       <SheetMenu
         visible={roomMenuOpen}
-        options={roomMenu(notificationEnabled)}
+        options={roomMenu(notificationEnabled, chat.blocked)}
         onSelect={selectRoomMenu}
         onClose={() => setRoomMenuOpen(false)}
       />

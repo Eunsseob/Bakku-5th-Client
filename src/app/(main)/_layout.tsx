@@ -13,7 +13,7 @@ export default function MainLayout() {
     <Tabs
       backBehavior="history"
       screenOptions={{ headerShown: false, animation: 'none' }}
-      tabBar={({ state, navigateToTab }) =>
+      tabBar={({ state, emitter, navigateToTab }) =>
         state.routes[state.index].name === '(post-create)' ? null : (
           // 아래 여백(홈 인디케이터)은 BottomNavigation 이 넣는다
           <View
@@ -26,6 +26,14 @@ export default function MainLayout() {
               onSelect={(tab) => {
                 const route = state.routes.find((candidate) => candidate.name === tab);
                 if (route) navigateToTab(route.key);
+              }}
+              // 지금 탭을 다시 누르면 tabPress 를 보내서 그 탭을 처음 상태로 (스택은 첫 화면 · 목록은 맨 위 · 새로 읽기)
+              onReselect={() => {
+                emitter.emit({
+                  type: 'tabPress',
+                  target: state.routes[state.index].key,
+                  canPreventDefault: true,
+                });
               }}
             />
           </View>

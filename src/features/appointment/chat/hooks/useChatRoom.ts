@@ -1,11 +1,12 @@
 import { type Query, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { USE_MOCK_CHAT } from '@/constants/chat';
 import { type AppointmentResponse, getAppointment } from '@/features/completion/review';
 import type { ConfirmResult } from '@/features/completion/review/types';
 import { uploadPostImages } from '@/features/post-create/api/createPost';
 import { useAuthStore } from '@/shared/api/useAuthStore';
+import { runAsync } from '@/shared/utils/runAsync';
 
 import {
   blockMember,
@@ -114,20 +115,53 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     })),
   });
 
+  /**
+   * 이 화면에서 내가 취소에 성공한 약속. 취소는 되돌릴 수 없으니, 취소 직후 다시 읽은 값이
+   * 아직 '확정' 으로 와도 취소된 것으로 본다 (예전엔 채팅방에 다시 들어와야 카드 · + 메뉴가 바뀌었다)
+   */
+  const [canceledIds, setCanceledIds] = useState<number[]>([]);
+  const wasCanceled = (appointmentId: number) => canceledIds.includes(appointmentId);
+
+  const current = currentQuery.data && wasCanceled(currentQuery.data.id) ? null : currentQuery.data;
+  // 확정된 약속이 없는데 버튼이 아직 [약속 취소] 면 다시 [약속 잡기] 로 (취소한 글은 다시 교환 가능)
+  const exchange =
+    exchangeQuery.data?.appointmentButton === 'CANCEL' &&
+    canceledIds.length > 0 &&
+    current?.status !== 'CONFIRMED'
+      ? { ...exchangeQuery.data, appointmentButton: 'PROPOSE' as const }
+      : exchangeQuery.data;
+
   const appointments = new Map<number, AppointmentResponse>();
   appointmentQueries.forEach((query, index) => {
-    if (query.data) appointments.set(appointmentIds[index], query.data);
+    const appointmentId = appointmentIds[index];
+    if (!query.data) return;
+    appointments.set(
+      appointmentId,
+      query.data.status === 'CONFIRMED' && wasCanceled(appointmentId)
+        ? { ...query.data, status: 'CANCELED' }
+        : query.data,
+    );
   });
 
+  /**
+   * 이 화면에서 상대를 차단했는지. 차단해도 방은 남기고 입력만 막는다 (BUG-007).
+   * 차단 직후 다시 읽은 방이 아직 '대화 가능' 으로 와도 막힌 것으로 본다.
+   * 차단 해제는 마이페이지에서 하니, 다시 들어오면 서버 값을 그대로 쓴다.
+   */
+  const [blockedHere, setBlockedHere] = useState(false);
+  const roomData =
+    blockedHere && roomQuery.data
+      ? {
+          ...roomQuery.data,
+          status: 'READ_ONLY' as const,
+          inputDisabledReason: roomQuery.data.inputDisabledReason ?? ('BLOCKED' as const),
+        }
+      : roomQuery.data;
+  const blocked = blockedHere || roomQuery.data?.inputDisabledReason === 'BLOCKED';
+
   const serverRoom =
-    roomQuery.data && messages
-      ? toChatRoomDetail({
-          room: roomQuery.data,
-          messages,
-          exchange: exchangeQuery.data,
-          current: currentQuery.data,
-          appointments,
-        })
+    roomData && messages
+      ? toChatRoomDetail({ room: roomData, messages, exchange, current, appointments })
       : undefined;
 
   // 보내는 중이거나 전송에 실패한 내 메시지는 맨 아래에 둔다
@@ -219,7 +253,6 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
   }, [enabled, lastMessageId, myLastRead, chatRoomId, queryClient]);
 
   // 확정된 약속이 없어지면: 카드와 방 정보를 다시 읽고, 상대가 취소했으면 알린다
-  const current = currentQuery.data;
   const partnerId = roomQuery.data?.counterpart.userId;
   const confirmedId = current?.status === 'CONFIRMED' ? current.id : undefined;
   const confirmedRef = useRef<number | undefined>(undefined);
@@ -251,29 +284,34 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
   const deliver = async (item: OutboxItem) => {
     const { id, requestId, content, sessionId: senderSession } = item;
     const { remove, setFailed, setImageKeys } = useOutboxStore.getState();
-    try {
-      let command: SendChatMessageCommand;
-      if (content.type === 'text') {
-        command = { requestId, clientMessageId: id, type: 'TEXT', text: content.text };
-      } else {
-        const imageKeys = item.imageKeys ?? (await uploadPostImages(content.uris, 'CHAT'));
-        setImageKeys(id, imageKeys);
-        command = { requestId, clientMessageId: id, type: 'IMAGE', imageKeys };
-      }
-      // 사진을 올리는 사이 로그아웃했으면 다른 계정으로 보내지 않는다
-      if (useAuthStore.getState().sessionId !== senderSession) return;
-      const sent = await chatSocket.sendMessage(chatRoomId, command);
-      // 방 구독 이벤트와 같은 메시지라 messageId 로 합쳐진다
-      queryClient.setQueryData<CursorPage<MessageResponse>>(
-        chatKeys.messages(chatRoomId),
-        (page) => page && upsertMessage(page, sent),
-      );
-      remove(id);
-    } catch {
-      setFailed(id, true);
-      // 대화할 수 없는 상태로 바뀌어서 실패했을 수 있다
-      queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
-    }
+    await runAsync(
+      async () => {
+        let command: SendChatMessageCommand;
+        if (content.type === 'text') {
+          command = { requestId, clientMessageId: id, type: 'TEXT', text: content.text };
+        } else {
+          const imageKeys = item.imageKeys ?? (await uploadPostImages(content.uris, 'CHAT'));
+          setImageKeys(id, imageKeys);
+          command = { requestId, clientMessageId: id, type: 'IMAGE', imageKeys };
+        }
+        // 사진을 올리는 사이 로그아웃했으면 다른 계정으로 보내지 않는다
+        if (useAuthStore.getState().sessionId !== senderSession) return;
+        const sent = await chatSocket.sendMessage(chatRoomId, command);
+        // 방 구독 이벤트와 같은 메시지라 messageId 로 합쳐진다
+        queryClient.setQueryData<CursorPage<MessageResponse>>(
+          chatKeys.messages(chatRoomId),
+          (page) => page && upsertMessage(page, sent),
+        );
+        remove(id);
+      },
+      {
+        onError: () => {
+          setFailed(id, true);
+          // 대화할 수 없는 상태로 바뀌어서 실패했을 수 있다
+          void queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) });
+        },
+      },
+    );
   };
 
   /** CH-3 이전 메시지 더 보기 (cursor) */
@@ -325,20 +363,27 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     if (appointmentId === undefined || pending.has(appointmentId)) return;
     pending.add(appointmentId);
     const key = exchangeKeys.appointment(appointmentId);
-    try {
-      const result = await respond(appointmentId);
-      await queryClient.cancelQueries({ queryKey: key, exact: true });
-      if (result?.id === appointmentId) queryClient.setQueryData(key, result);
-    } finally {
-      await refreshCards();
-      pending.delete(appointmentId);
-    }
+    await runAsync(
+      async () => {
+        const result = await respond(appointmentId);
+        await queryClient.cancelQueries({ queryKey: key, exact: true });
+        if (result?.id === appointmentId) queryClient.setQueryData(key, result);
+      },
+      {
+        onFinally: async () => {
+          await refreshCards();
+          pending.delete(appointmentId);
+        },
+      },
+    );
   };
 
   return {
     room: USE_MOCK_CHAT ? mockRoom : remoteRoom,
     /** 서버 방인지 (목업이면 false) */
     remote: !USE_MOCK_CHAT,
+    /** 상대를 차단한 방. 옵션에서 [차단하기] 를 뺀다 */
+    blocked,
     isLoading: enabled && (roomQuery.isLoading || messagesQuery.isLoading),
     isError: enabled && (roomQuery.isError || messagesQuery.isError),
     refetch: () => Promise.all([roomQuery.refetch(), messagesQuery.refetch()]),
@@ -404,12 +449,17 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     cancel: async () => {
       if (USE_MOCK_CHAT) return store().cancel(roomId);
       if (confirmedId === undefined) throw new Error('확정된 약속을 확인할 수 없어요.');
-      try {
-        await cancelAppointment(confirmedId);
-      } catch (error) {
+      const canceledId = confirmedId;
+      const canceled = await cancelAppointment(canceledId).catch((error: unknown) => {
         // 상대가 먼저 취소했거나 교환 확인이 시작됐을 수 있어서 지금 상태를 다시 읽는다
-        refreshCards();
+        void refreshCards();
         throw error;
+      });
+      // 다시 읽기를 기다리지 않고 바로 반영한다: 카드는 '약속 취소됨', 상단 약속 정보는 비우고, + 메뉴는 [약속 잡기]
+      setCanceledIds((ids) => [...ids, canceledId]);
+      if (canceled) queryClient.setQueryData(exchangeKeys.appointment(canceledId), canceled);
+      if (exchangeId !== undefined) {
+        queryClient.setQueryData(exchangeKeys.current(exchangeId), null);
       }
       await refreshCards();
     },
@@ -427,15 +477,16 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
       await queryClient.invalidateQueries({ queryKey: chatKeys.rooms });
     },
 
-    /** BL-1 상대 차단. 채팅 목록과 이 방을 다시 읽는다 */
+    /**
+     * BL-1 상대 차단. 방은 그대로 두고 입력창만 '대화할 수 없는 상대에요' 로 바꾼다.
+     * 차단하면 예약중인 약속이 자동 취소되니 카드 · 목록도 다시 읽는다
+     */
     block: async () => {
       const userId = roomQuery.data?.counterpart.userId;
       if (userId === undefined) throw new Error('상대 정보를 확인할 수 없어요.');
       await blockMember(userId);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: chatKeys.rooms }),
-        queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) }),
-      ]);
+      setBlockedHere(true);
+      await refreshCards();
     },
 
     /** CH-7 채팅방 나가기 */

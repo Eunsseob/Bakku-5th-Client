@@ -1,4 +1,4 @@
-import { Chip, Icon } from '@/shared/components';
+import { Chip, Icon, Loading } from '@/shared/components';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 import { getHomeHubs, type HomeHub } from '@/features/home/api/homeRegion';
 import { useQuery } from '@tanstack/react-query';
@@ -6,23 +6,14 @@ import { XIcon } from 'phosphor-react-native/src/icons/X';
 import * as Location from 'expo-location';
 import { MagnifyingGlassIcon } from 'phosphor-react-native/src/icons/MagnifyingGlass';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Keyboard,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { searchPlaces } from '../api/placeSearch';
 import { getExchangeRegion } from '../utils/exchangeRegion';
 import MapCanvas, { type MapPoint } from '@/features/home/components/MapCanvas';
 import LocationSearch from './LocationSearch';
+import { runAsync } from '@/shared/utils/runAsync';
 
 type LocationSelectionProps = {
   initialLocation: string;
@@ -32,6 +23,41 @@ type LocationSelectionProps = {
   onClose: () => void;
   onConfirm: (location: string, regionName: string, point: MapPoint) => void;
 };
+
+/**
+ * 기기에서 좌표 → 주소를 찾는다. 못 찾으면 null (좌표 그대로 고를 수 있다).
+ * 컴포넌트 밖에 둬서 try 가 있어도 React Compiler 가 화면을 최적화한다
+ */
+async function lookupDeviceAddress(
+  point: { latitude: number; longitude: number },
+  coordinateText: string,
+) {
+  try {
+    // 위치 권한을 요청하지 않는다. iOS 는 권한 없이 주소를 찾을 수 있지만
+    // Android 는 권한이 있어야 해서, Android 에서는 장소 검색으로 고르게 한다.
+    if (Platform.OS === 'ios') {
+      const [result] = await Location.reverseGeocodeAsync({
+        latitude: point.latitude,
+        longitude: point.longitude,
+      });
+      if (result) {
+        const region = [
+          ...new Set([result.region, result.city, result.district].filter(Boolean)),
+        ].join(' ');
+        const street = [result.street, result.streetNumber].filter(Boolean).join(' ');
+        return {
+          primary: [region, result.name || street].filter(Boolean).join(' ') || coordinateText,
+          secondary: [region, street].filter(Boolean).join(' ') || coordinateText,
+          regionName: getExchangeRegion([region, result.subregion].filter(Boolean).join(' ')),
+          ready: true,
+        };
+      }
+    }
+  } catch {
+    // Coordinates remain selectable when the device address lookup fails.
+  }
+  return null;
+}
 
 export default function LocationSelection({
   initialLocation,
@@ -88,37 +114,15 @@ export default function LocationSelection({
     const timer = setTimeout(() => {
       void (async () => {
         const coordinateText = `${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`;
-        let next = {
+        const next = (await lookupDeviceAddress(
+          { latitude: point.latitude, longitude: point.longitude },
+          coordinateText,
+        )) ?? {
           primary: '지도에서 선택한 위치',
           secondary: coordinateText,
           regionName: '',
           ready: true,
         };
-        try {
-          // 위치 권한을 요청하지 않는다. iOS 는 권한 없이 주소를 찾을 수 있지만
-          // Android 는 권한이 있어야 해서, Android 에서는 장소 검색으로 고르게 한다.
-          if (Platform.OS === 'ios') {
-            const [result] = await Location.reverseGeocodeAsync({
-              latitude: point.latitude,
-              longitude: point.longitude,
-            });
-            if (result) {
-              const region = [
-                ...new Set([result.region, result.city, result.district].filter(Boolean)),
-              ].join(' ');
-              const street = [result.street, result.streetNumber].filter(Boolean).join(' ');
-              next = {
-                primary:
-                  [region, result.name || street].filter(Boolean).join(' ') || coordinateText,
-                secondary: [region, street].filter(Boolean).join(' ') || coordinateText,
-                regionName: getExchangeRegion([region, result.subregion].filter(Boolean).join(' ')),
-                ready: true,
-              };
-            }
-          }
-        } catch {
-          // Coordinates remain selectable when the device address lookup fails.
-        }
         if (active) {
           const place = selectedPlace.current;
           if (
@@ -161,30 +165,36 @@ export default function LocationSelection({
     userSelected.current = true;
     setSearching(true);
     Keyboard.dismiss();
-    try {
-      const [result] = await searchPlaces(hub.code === 'GUKJEON' ? '국제전자센터' : hub.name);
-      if (request !== searchRequest.current) return;
-      if (!result) {
-        Alert.alert('검색 결과가 없어요', '도로명 주소나 지하철역 이름으로 다시 검색해 주세요.');
-        return;
-      }
-      const coordinate = { latitude: hub.center.lat, longitude: hub.center.lng };
-      selectedPlace.current = { ...result, ...coordinate, name: hub.name };
-      setSelectedHub(hub.code);
-      setAddress({
-        primary: hub.name,
-        secondary: result.address,
-        regionName: result.regionName || getExchangeRegion(result.address),
-        ready: true,
-      });
-      setMoving(false);
-      setPoint(coordinate);
-    } catch {
-      if (request === searchRequest.current)
-        Alert.alert('장소를 찾지 못했어요', '주소를 확인하고 다시 검색해 주세요.');
-    } finally {
-      if (request === searchRequest.current) setSearching(false);
-    }
+    await runAsync(
+      async () => {
+        const [result] = await searchPlaces(hub.code === 'GUKJEON' ? '국제전자센터' : hub.name);
+        if (request !== searchRequest.current) return;
+        if (!result) {
+          Alert.alert('검색 결과가 없어요', '도로명 주소나 지하철역 이름으로 다시 검색해 주세요.');
+          return;
+        }
+        const coordinate = { latitude: hub.center.lat, longitude: hub.center.lng };
+        selectedPlace.current = { ...result, ...coordinate, name: hub.name };
+        setSelectedHub(hub.code);
+        setAddress({
+          primary: hub.name,
+          secondary: result.address,
+          regionName: result.regionName || getExchangeRegion(result.address),
+          ready: true,
+        });
+        setMoving(false);
+        setPoint(coordinate);
+      },
+      {
+        onError: () => {
+          if (request === searchRequest.current)
+            Alert.alert('장소를 찾지 못했어요', '주소를 확인하고 다시 검색해 주세요.');
+        },
+        onFinally: () => {
+          if (request === searchRequest.current) setSearching(false);
+        },
+      },
+    );
   };
 
   const canConfirm =
@@ -244,7 +254,7 @@ export default function LocationSelection({
           >
             {query || '장소, 지하철, 주소 검색'}
           </Text>
-          {searching && <ActivityIndicator size="small" color="#364153" />}
+          {searching && <Loading inline />}
         </Pressable>
         <ScrollView
           horizontal
@@ -253,7 +263,7 @@ export default function LocationSelection({
           contentContainerStyle={{ gap: 8, paddingTop: 12 }}
           keyboardShouldPersistTaps="handled"
         >
-          {hubs.isLoading && <ActivityIndicator size="small" />}
+          {hubs.isLoading && <Loading inline />}
           {hubs.isError && !hubs.data && (
             <Chip size="sm" onPress={() => void hubs.refetch()}>
               거점 다시 불러오기

@@ -4,6 +4,7 @@ import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { ImagesIcon } from 'phosphor-react-native/src/icons/Images';
 import { useRef } from 'react';
 import { Alert, Platform, View } from 'react-native';
+import { runAsync } from '@/shared/utils/runAsync';
 
 const sources = [
   { type: 'album', label: '앨범에서 선택하기', icon: ImagesIcon },
@@ -29,36 +30,42 @@ export default function PhotoSelection({
   const pendingSource = useRef<PhotoSource | null>(null);
 
   const launchPicker = async (source: PhotoSource) => {
-    try {
-      if (source === 'camera') {
-        const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) {
-          Alert.alert('카메라 권한', '촬영하려면 설정에서 카메라 접근을 허용해 주세요.');
-          return;
+    await runAsync(
+      async () => {
+        if (source === 'camera') {
+          const permission = await ImagePicker.requestCameraPermissionsAsync();
+          if (!permission.granted) {
+            Alert.alert('카메라 권한', '촬영하려면 설정에서 카메라 접근을 허용해 주세요.');
+            return;
+          }
         }
-      }
-      const result =
-        source === 'camera'
-          ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
-          : await ImagePicker.launchImageLibraryAsync({
-              mediaTypes: ['images'],
-              allowsMultipleSelection: true,
-              orderedSelection: true,
-              selectionLimit: 5 - photos.length,
-              quality: 1,
-              preferredAssetRepresentationMode:
-                ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-            });
-      if (!result.canceled) {
-        const incoming = result.assets.map((asset) => asset.uri);
-        onPhotosChange([...new Set([...photos, ...incoming])].slice(0, 5));
-      }
-    } catch {
-      if (onPhotoError) onPhotoError();
-      else Alert.alert('사진 추가', '사진을 불러오지 못했어요. 다시 시도해 주세요.');
-    } finally {
-      pickerBusy.current = false;
-    }
+        const result =
+          source === 'camera'
+            ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
+            : await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                allowsMultipleSelection: true,
+                orderedSelection: true,
+                selectionLimit: 5 - photos.length,
+                quality: 1,
+                preferredAssetRepresentationMode:
+                  ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+              });
+        if (!result.canceled) {
+          const incoming = result.assets.map((asset) => asset.uri);
+          onPhotosChange([...new Set([...photos, ...incoming])].slice(0, 5));
+        }
+      },
+      {
+        onError: () => {
+          if (onPhotoError) onPhotoError();
+          else Alert.alert('사진 추가', '사진을 불러오지 못했어요. 다시 시도해 주세요.');
+        },
+        onFinally: () => {
+          pickerBusy.current = false;
+        },
+      },
+    );
   };
 
   const chooseSource = (source: PhotoSource) => {

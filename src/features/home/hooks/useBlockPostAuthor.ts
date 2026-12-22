@@ -8,6 +8,7 @@ import { mypageKeys } from '@/features/mypage/api/queryKeys';
 import { useAuthStore } from '@/shared/api/useAuthStore';
 
 import { homePostsKey } from '../api/homePosts';
+import { runAsync } from '@/shared/utils/runAsync';
 
 export function useBlockPostAuthor() {
   const queryClient = useQueryClient();
@@ -31,24 +32,32 @@ export function useBlockPostAuthor() {
             if (pending.current || useAuthStore.getState().sessionId !== sessionId) return;
             pending.current = true;
             setBlocking(true);
-            try {
-              await blockMember(targetId);
-              if (useAuthStore.getState().sessionId !== sessionId) return;
-              void queryClient.invalidateQueries({ queryKey: mypageKeys.blocks });
-              void queryClient.invalidateQueries({ queryKey: [...homePostsKey, sessionId] });
-              void queryClient.invalidateQueries({
-                queryKey: ['member-profile', userId, sessionId],
-              });
-              void queryClient.invalidateQueries({ queryKey: ['member-posts', userId, sessionId] });
-              router.dismissTo('/(main)/home');
-            } catch {
-              if (useAuthStore.getState().sessionId === sessionId) {
-                Alert.alert('차단 실패', '회원 차단을 완료하지 못했어요. 다시 시도해 주세요.');
-              }
-            } finally {
-              pending.current = false;
-              setBlocking(false);
-            }
+            await runAsync(
+              async () => {
+                await blockMember(targetId);
+                if (useAuthStore.getState().sessionId !== sessionId) return;
+                void queryClient.invalidateQueries({ queryKey: mypageKeys.blocks });
+                void queryClient.invalidateQueries({ queryKey: [...homePostsKey, sessionId] });
+                void queryClient.invalidateQueries({
+                  queryKey: ['member-profile', userId, sessionId],
+                });
+                void queryClient.invalidateQueries({
+                  queryKey: ['member-posts', userId, sessionId],
+                });
+                router.dismissTo('/(main)/home');
+              },
+              {
+                onError: () => {
+                  if (useAuthStore.getState().sessionId === sessionId) {
+                    Alert.alert('차단 실패', '회원 차단을 완료하지 못했어요. 다시 시도해 주세요.');
+                  }
+                },
+                onFinally: () => {
+                  pending.current = false;
+                  setBlocking(false);
+                },
+              },
+            );
           },
         },
       ],

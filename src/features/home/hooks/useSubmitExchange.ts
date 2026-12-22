@@ -11,6 +11,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { getPostDetail } from '../api/postDetail';
+import { runAsync } from '@/shared/utils/runAsync';
 
 export function useSubmitExchange(postId: number) {
   const queryClient = useQueryClient();
@@ -39,32 +40,39 @@ export function useSubmitExchange(postId: number) {
     const canContinue = () => sameSession() && focus.current === currentFocus;
     const postKey = ['post-detail', String(postId)];
 
-    try {
-      const post = await getPostDetail(String(postId));
-      if (!canContinue()) return;
-      let roomId = post.chatRoomId;
-      if (!roomId) {
-        if (!post.canRequest) throw new Error('이 게시글에 교환을 요청할 수 없어요.');
-        const offer = await prepareOffer();
+    await runAsync(
+      async () => {
+        const post = await getPostDetail(String(postId));
         if (!canContinue()) return;
-        roomId = await createExchange(postId, offer);
-      }
-      if (!sameSession()) return;
-      void queryClient.invalidateQueries({ queryKey: postKey });
-      void queryClient.invalidateQueries({ queryKey: chatKeys.rooms });
-      if (canContinue()) router.replace({ pathname: '/chat/[id]', params: { id: String(roomId) } });
-    } catch (error) {
-      if (!canContinue()) return;
-      const message = isAxiosError<{ message?: string }>(error)
-        ? error.response?.data?.message || '교환 요청을 보내지 못했어요. 다시 시도해 주세요.'
-        : error instanceof Error
-          ? error.message
-          : '교환 요청을 보내지 못했어요. 다시 시도해 주세요.';
-      Alert.alert('교환 요청 실패', message);
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
+        let roomId = post.chatRoomId;
+        if (!roomId) {
+          if (!post.canRequest) throw new Error('이 게시글에 교환을 요청할 수 없어요.');
+          const offer = await prepareOffer();
+          if (!canContinue()) return;
+          roomId = await createExchange(postId, offer);
+        }
+        if (!sameSession()) return;
+        void queryClient.invalidateQueries({ queryKey: postKey });
+        void queryClient.invalidateQueries({ queryKey: chatKeys.rooms });
+        if (canContinue())
+          router.replace({ pathname: '/chat/[id]', params: { id: String(roomId) } });
+      },
+      {
+        onError: (error: unknown) => {
+          if (!canContinue()) return;
+          const message = isAxiosError<{ message?: string }>(error)
+            ? error.response?.data?.message || '교환 요청을 보내지 못했어요. 다시 시도해 주세요.'
+            : error instanceof Error
+              ? error.message
+              : '교환 요청을 보내지 못했어요. 다시 시도해 주세요.';
+          Alert.alert('교환 요청 실패', message);
+        },
+        onFinally: () => {
+          inFlight.current = false;
+          setBusy(false);
+        },
+      },
+    );
   };
 
   return { busy, submitExchange };

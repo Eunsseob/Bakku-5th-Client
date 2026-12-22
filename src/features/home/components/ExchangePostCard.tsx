@@ -47,7 +47,6 @@ export default function ExchangePostCard({
         <View className="min-h-[128px] flex-row items-start gap-3">
           <Thumbnail
             source={thumbnail}
-            cachePolicy="none"
             size={128}
             cornerStyle="curved"
             variant="outlined"

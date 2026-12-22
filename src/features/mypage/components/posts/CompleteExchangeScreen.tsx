@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 
 import { chatKeys, exchangeKeys } from '@/features/appointment/chat/api/queryKeys';
 import { useImageSource } from '@/features/appointment/chat/hooks/useImageSource';
@@ -14,6 +14,7 @@ import {
   RadioMark,
   Thumbnail,
   TopNavigation,
+  Loading,
 } from '@/shared/components';
 
 import {
@@ -158,7 +159,7 @@ export function CompleteExchangeScreen({ postId, title }: CompleteExchangeScreen
       />
     );
   } else if (query.isPending) {
-    empty = <ActivityIndicator accessibilityLabel="교환 요청 불러오는 중" />;
+    empty = <Loading accessibilityLabel="교환 요청 불러오는 중" />;
   } else {
     empty = <EmptyState title="교환 요청한 제품이 없어요" />;
   }
