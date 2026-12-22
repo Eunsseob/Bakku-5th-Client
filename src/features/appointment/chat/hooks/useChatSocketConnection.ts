@@ -95,6 +95,12 @@ function applyUserEvent(event: UserChatEvent) {
       });
       return;
     case 'ROOM_REMOVED':
+      // 차단은 방을 지우지 않고 비활성으로만 바꾼다 (BUG-007). 목록 · 방 상태를 서버에서 다시 읽는다
+      if (event.data.reason === 'BLOCKED_COUNTERPART') {
+        void queryClient.invalidateQueries({ queryKey: chatKeys.rooms });
+        void queryClient.invalidateQueries({ queryKey: chatKeys.room(event.chatRoomId) });
+        return;
+      }
       queryClient.setQueriesData({ queryKey: chatKeys.rooms }, (data: unknown) =>
         removeRoom(data, event.chatRoomId),
       );

@@ -134,15 +134,17 @@ function plusMenu(button: AppointmentButton): SheetMenuOption[] {
 }
 
 /** E-2-4 채팅방 옵션 (CH-6 알림 · RP-1 신고 · BL-1 차단 · CH-7 나가기) */
-function roomMenu(notificationEnabled: boolean): SheetMenuOption[] {
-  return [
+function roomMenu(notificationEnabled: boolean, blocked: boolean): SheetMenuOption[] {
+  const options: SheetMenuOption[] = [
     notificationEnabled
       ? { key: 'notificationOff', label: '알림 끄기', icon: BellSimpleSlashIcon }
       : { key: 'notificationOn', label: '알림 켜기', icon: BellSimpleIcon },
     { key: 'report', label: '신고하기', icon: SirenIcon },
-    { key: 'block', label: '차단하기', icon: UserIcon },
-    { key: 'leave', label: '채팅방 나가기', icon: ArrowRightIcon, destructive: true },
   ];
+  // 이미 차단한 상대면 [차단하기] 는 뺀다 (해제는 마이페이지 > 차단 목록)
+  if (!blocked) options.push({ key: 'block', label: '차단하기', icon: UserIcon });
+  options.push({ key: 'leave', label: '채팅방 나가기', icon: ArrowRightIcon, destructive: true });
+  return options;
 }
 
 const openPost = (postId: number) =>
@@ -434,13 +436,13 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
     );
   };
 
-  /** BL-1 차단: 서로의 채팅이 보이지 않으니 목록으로 돌아간다 */
+  /** BL-1 차단: 방은 남기고 입력창만 막는다 (채팅방이 사라지지 않게) */
   const blockPartner = async () => {
     setBlockOpen(false);
     await runAsync(
       async () => {
         await chat.block();
-        router.back();
+        setToast({ title: '상대방을 차단했어요' });
       },
       { onError: showError },
     );
@@ -635,7 +637,7 @@ export function ChatRoomScreen({ roomId, reportCompleted }: ChatRoomScreenProps)
       {/* E-2-4 채팅방 옵션 */}
       <SheetMenu
         visible={roomMenuOpen}
-        options={roomMenu(notificationEnabled)}
+        options={roomMenu(notificationEnabled, chat.blocked)}
         onSelect={selectRoomMenu}
         onClose={() => setRoomMenuOpen(false)}
       />

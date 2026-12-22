@@ -143,9 +143,25 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     );
   });
 
+  /**
+   * 이 화면에서 상대를 차단했는지. 차단해도 방은 남기고 입력만 막는다 (BUG-007).
+   * 차단 직후 다시 읽은 방이 아직 '대화 가능' 으로 와도 막힌 것으로 본다.
+   * 차단 해제는 마이페이지에서 하니, 다시 들어오면 서버 값을 그대로 쓴다.
+   */
+  const [blockedHere, setBlockedHere] = useState(false);
+  const roomData =
+    blockedHere && roomQuery.data
+      ? {
+          ...roomQuery.data,
+          status: 'READ_ONLY' as const,
+          inputDisabledReason: roomQuery.data.inputDisabledReason ?? ('BLOCKED' as const),
+        }
+      : roomQuery.data;
+  const blocked = blockedHere || roomQuery.data?.inputDisabledReason === 'BLOCKED';
+
   const serverRoom =
-    roomQuery.data && messages
-      ? toChatRoomDetail({ room: roomQuery.data, messages, exchange, current, appointments })
+    roomData && messages
+      ? toChatRoomDetail({ room: roomData, messages, exchange, current, appointments })
       : undefined;
 
   // 보내는 중이거나 전송에 실패한 내 메시지는 맨 아래에 둔다
@@ -366,6 +382,8 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
     room: USE_MOCK_CHAT ? mockRoom : remoteRoom,
     /** 서버 방인지 (목업이면 false) */
     remote: !USE_MOCK_CHAT,
+    /** 상대를 차단한 방. 옵션에서 [차단하기] 를 뺀다 */
+    blocked,
     isLoading: enabled && (roomQuery.isLoading || messagesQuery.isLoading),
     isError: enabled && (roomQuery.isError || messagesQuery.isError),
     refetch: () => Promise.all([roomQuery.refetch(), messagesQuery.refetch()]),
@@ -459,15 +477,16 @@ export function useChatRoom(roomId: string, { onPartnerCancel }: ChatRoomOptions
       await queryClient.invalidateQueries({ queryKey: chatKeys.rooms });
     },
 
-    /** BL-1 상대 차단. 채팅 목록과 이 방을 다시 읽는다 */
+    /**
+     * BL-1 상대 차단. 방은 그대로 두고 입력창만 '대화할 수 없는 상대에요' 로 바꾼다.
+     * 차단하면 예약중인 약속이 자동 취소되니 카드 · 목록도 다시 읽는다
+     */
     block: async () => {
       const userId = roomQuery.data?.counterpart.userId;
       if (userId === undefined) throw new Error('상대 정보를 확인할 수 없어요.');
       await blockMember(userId);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: chatKeys.rooms }),
-        queryClient.invalidateQueries({ queryKey: chatKeys.room(chatRoomId) }),
-      ]);
+      setBlockedHere(true);
+      await refreshCards();
     },
 
     /** CH-7 채팅방 나가기 */
